@@ -286,25 +286,18 @@ onMounted(loadReport)
           <select v-model="purpose" class="select" @change="loadReport">
             <option value="">همه حمایت‌ها (پویش‌ها + رویدادها)</option>
             <option value="donation">فقط نذورات و پویش‌ها</option>
-            <option value="event_registration">فقط شهریه رویدادها</option>
+            <option value="event">فقط شهریه رویدادها</option>
           </select>
         </div>
         <div class="filter-field">
-          <label>از تاریخ (شمسی)</label>
+          <label>بازه تاریخ (شمسی)</label>
           <PersianDatePicker
-            v-model="fromDate"
-            output-format="iso-date"
-            placeholder="انتخاب تاریخ شروع..."
-            @update:model-value="loadReport"
-          />
-        </div>
-        <div class="filter-field">
-          <label>تا تاریخ (شمسی)</label>
-          <PersianDatePicker
-            v-model="toDate"
-            output-format="iso-date"
-            placeholder="انتخاب تاریخ پایان..."
-            @update:model-value="loadReport"
+            v-model:from-value="fromDate"
+            v-model:to-value="toDate"
+            range
+            mode="iso"
+            placeholder="انتخاب بازه تاریخ شروع تا پایان..."
+            @range-change="loadReport"
           />
         </div>
         <div class="filter-actions">
@@ -769,7 +762,7 @@ onMounted(loadReport)
 }
 .filters-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 1fr auto;
+  grid-template-columns: 1.1fr 1.5fr auto;
   gap: 12px;
   align-items: end;
 }

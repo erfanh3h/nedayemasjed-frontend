@@ -53,7 +53,7 @@ onMounted(fetchEvent)
         <img v-if="event.cover_image_url" :src="resolveMediaUrl(event.cover_image_url)" :alt="event.title" class="cover" />
 
         <div class="info-grid tabular">
-          <div class="info-item"><Calendar :size="16" class="info-ico" /> <span>{{ event.start_at }}</span></div>
+          <div class="info-item"><Calendar :size="16" class="info-ico" /> <span>{{ event.start_at }}<template v-if="event.end_at"> تا {{ event.end_at }}</template></span></div>
           <div class="info-item"><MapPin :size="16" class="info-ico" /> <span>{{ event.location }}</span></div>
           <div class="info-item">
             <Users :size="16" class="info-ico" />

@@ -27,13 +27,15 @@ import {
   resolveMediaUrl,
 } from '../utils/format'
 import { calculateIranPrayerTimes, IRAN_PROVINCES } from '../utils/prayerTimes'
+import { enumerateIsoRange } from '../utils/jalali'
 
 defineOptions({ name: 'HomeView' })
 
 const PROVINCE_KEY = 'nedayemasjed_province_id'
 const selectedProvinceId = ref<string>(localStorage.getItem(PROVINCE_KEY) || 'qom')
 const todayIso = new Date().toISOString().slice(0, 10)
-const selectedPrayerDateIso = ref<string>(todayIso)
+const prayerFromIso = ref<string>(todayIso)
+const prayerToIso = ref<string>('')
 const loading = ref(true)
 const loadError = ref('')
 const bundle = ref<HomeBundle | null>(null)
@@ -41,9 +43,21 @@ const zikrCount = ref(0)
 const zikrBusy = ref(false)
 
 const prayerData = computed(() => {
-  const iso = selectedPrayerDateIso.value
+  const iso = prayerFromIso.value || todayIso
   const d = iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date()
   return calculateIranPrayerTimes(selectedProvinceId.value, d)
+})
+
+const isPrayerRangeMode = computed(
+  () => Boolean(prayerFromIso.value && prayerToIso.value && prayerToIso.value !== prayerFromIso.value),
+)
+
+const prayerRangeRows = computed(() => {
+  if (!isPrayerRangeMode.value) return []
+  return enumerateIsoRange(prayerFromIso.value, prayerToIso.value, 31).map((iso) => ({
+    iso,
+    times: calculateIranPrayerTimes(selectedProvinceId.value, new Date(`${iso}T12:00:00`)),
+  }))
 })
 
 const prayerItems = computed(() => {
@@ -58,6 +72,12 @@ const prayerItems = computed(() => {
     { key: 'midnight', label: 'نیمه‌شب شرعی', time: p.midnight },
   ]
 })
+
+function postThumbUrl(post: HomeBundle['posts'][number]): string {
+  if (post.cover_image_url) return resolveMediaUrl(post.cover_image_url)
+  const firstImg = (post.attachments || []).find((a) => a.file_type === 'image' && a.url)
+  return firstImg ? resolveMediaUrl(firstImg.url) : ''
+}
 
 function isNextPrayer(label: string) {
   return prayerData.value.nextPrayerLabel === label
@@ -241,11 +261,13 @@ onActivated(() => {
 
             <div class="province-picker">
               <PersianDatePicker
-                v-model="selectedPrayerDateIso"
+                v-model:from-value="prayerFromIso"
+                v-model:to-value="prayerToIso"
                 mode="iso"
+                allow-range
                 compact
                 :clearable="false"
-                placeholder="انتخاب تاریخ شمسی"
+                placeholder="انتخاب تاریخ یا بازه شمسی"
               />
               <label for="prov-select" class="muted small">افق استان:</label>
               <select
@@ -259,7 +281,35 @@ onActivated(() => {
             </div>
           </div>
 
-          <div class="prayer-grid">
+          <div v-if="isPrayerRangeMode" class="prayer-range-wrap">
+            <table class="prayer-range-table tabular">
+              <thead>
+                <tr>
+                  <th>تاریخ</th>
+                  <th>اذان صبح</th>
+                  <th>طلوع آفتاب</th>
+                  <th>اذان ظهر</th>
+                  <th>عصر</th>
+                  <th>اذان مغرب</th>
+                  <th>عشا</th>
+                  <th>نیمه‌شب شرعی</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in prayerRangeRows" :key="row.iso">
+                  <td><strong>{{ row.times.jalaliDate }}</strong></td>
+                  <td>{{ row.times.fajr }}</td>
+                  <td>{{ row.times.sunrise }}</td>
+                  <td>{{ row.times.dhuhr }}</td>
+                  <td>{{ row.times.asr }}</td>
+                  <td>{{ row.times.maghrib }}</td>
+                  <td>{{ row.times.isha }}</td>
+                  <td>{{ row.times.midnight }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="prayer-grid">
             <div
               v-for="item in prayerItems"
               :key="item.key"
@@ -375,7 +425,7 @@ onActivated(() => {
             <p class="muted card-body-text">{{ evt.summary }}</p>
 
             <div class="meta-row tabular">
-              <span><Calendar :size="14" /> {{ evt.start_at }}</span>
+              <span><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
               <span>
                 <Users :size="14" />
                 {{ formatNumberFa(evt.registered_count) }}
@@ -409,8 +459,8 @@ onActivated(() => {
           >
             <div class="post-media">
               <img
-                v-if="post.cover_image_url"
-                :src="resolveMediaUrl(post.cover_image_url)"
+                v-if="postThumbUrl(post)"
+                :src="postThumbUrl(post)"
                 :alt="post.title"
                 class="post-thumb"
               />
@@ -424,6 +474,10 @@ onActivated(() => {
               <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
               <span class="tabular">{{ formatJalaliDate(post.created_at) }}</span>
+              <template v-if="post.attachments?.length">
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span class="meta-accent tabular">{{ formatNumberFa(post.attachments.length) }} فایل پیوست</span>
+              </template>
               <template v-if="post.is_pinned">
                 <span class="meta-sep" aria-hidden="true">·</span>
                 <span class="meta-accent">برگزیده</span>
@@ -782,6 +836,35 @@ onActivated(() => {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
+}
+
+.prayer-range-wrap {
+  overflow-x: auto;
+  max-height: 300px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.prayer-range-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.prayer-range-table th,
+.prayer-range-table td {
+  padding: 9px 10px;
+  text-align: center;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.prayer-range-table th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-subtle);
+  font-weight: 800;
+  color: var(--primary);
 }
 
 .prayer-tile {

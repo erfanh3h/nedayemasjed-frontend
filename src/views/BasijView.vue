@@ -102,7 +102,7 @@ onMounted(async () => {
           <h3 style="margin: 0">{{ evt.title }}</h3>
           <p class="muted">{{ evt.summary }}</p>
           <div class="prog-meta">
-            <span><Calendar :size="14" /> {{ evt.start_at }}</span>
+            <span><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
             <span><Users :size="14" /> {{ formatNumberFa(evt.registered_count) }} ثبت‌نام</span>
           </div>
         </RouterLink>

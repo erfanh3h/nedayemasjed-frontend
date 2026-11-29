@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Newspaper, Search, X } from 'lucide-vue-next'
+import { Newspaper, Paperclip, Search, X } from 'lucide-vue-next'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { PublicApi } from '../services/api'
 import type { PostItem } from '../types'
 import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
@@ -12,6 +13,8 @@ const posts = ref<PostItem[]>([])
 const loading = ref(true)
 const search = ref('')
 const category = ref('')
+const fromDate = ref('')
+const toDate = ref('')
 
 const categories = [
   { key: '', label: 'همه مطالب' },
@@ -22,12 +25,20 @@ const categories = [
   { key: 'eitaa', label: 'بازنشر ایتا' },
 ]
 
+function postThumbUrl(post: PostItem): string {
+  if (post.cover_image_url) return resolveMediaUrl(post.cover_image_url)
+  const firstImg = (post.attachments || []).find((a) => a.file_type === 'image' && a.url)
+  return firstImg ? resolveMediaUrl(firstImg.url) : ''
+}
+
 async function loadPosts() {
   loading.value = true
   try {
     const res = await PublicApi.getPosts({
       category: category.value || undefined,
       q: search.value.trim() || undefined,
+      from_date: fromDate.value || undefined,
+      to_date: toDate.value || undefined,
     })
     posts.value = res.items
   } finally {
@@ -49,7 +60,7 @@ onMounted(loadPosts)
     <div class="section-header">
       <div>
         <h1 class="section-title">اخبار و اطلاعیه‌های ندای مسجد</h1>
-        <p class="section-subtitle">گزارش برنامه‌ها، اطلاعیه‌های کانال ایتا و مطالب فرهنگی مسجد</p>
+        <p class="section-subtitle">گزارش برنامه‌ها، اطلاعیه‌های کانال ایتا و مطالب چندرسانه‌ای مسجد</p>
       </div>
     </div>
 
@@ -66,19 +77,30 @@ onMounted(loadPosts)
           {{ cat.label }}
         </button>
       </div>
-      <div class="search-box">
-        <input
-          v-model="search"
-          class="input"
-          placeholder="جستجو در عنوان یا خلاصه خبر..."
-          @keyup.enter="loadPosts"
+      <div class="toolbar-right">
+        <PersianDatePicker
+          v-model:from-value="fromDate"
+          v-model:to-value="toDate"
+          range
+          mode="iso"
+          compact
+          placeholder="بازه تاریخ..."
+          @range-change="loadPosts"
         />
-        <button v-if="search" type="button" class="btn btn-outline btn-sm" title="پاک کردن" aria-label="پاک کردن جستجو" @click="clearSearch">
-          <X :size="15" />
-        </button>
-        <button type="button" class="btn btn-primary btn-sm" @click="loadPosts">
-          <Search :size="15" /> جستجو
-        </button>
+        <div class="search-box">
+          <input
+            v-model="search"
+            class="input"
+            placeholder="جستجو در عنوان یا خلاصه خبر..."
+            @keyup.enter="loadPosts"
+          />
+          <button v-if="search" type="button" class="btn btn-outline btn-sm" title="پاک کردن" aria-label="پاک کردن جستجو" @click="clearSearch">
+            <X :size="15" />
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" @click="loadPosts">
+            <Search :size="15" /> جستجو
+          </button>
+        </div>
       </div>
     </div>
 
@@ -94,13 +116,17 @@ onMounted(loadPosts)
 
     <div v-else class="grid grid-3" style="margin-top: 22px">
       <RouterLink v-for="post in posts" :key="post.id" :to="`/news/${post.slug}`" class="card card-interactive post-item">
-        <img v-if="post.cover_image_url" :src="resolveMediaUrl(post.cover_image_url)" :alt="post.title" class="thumb" />
+        <img v-if="postThumbUrl(post)" :src="postThumbUrl(post)" :alt="post.title" class="thumb" />
         <div v-else class="thumb-placeholder">
           <Newspaper :size="22" />
           <span>{{ postCategoryLabel(post.category) }}</span>
         </div>
         <div class="meta-inline">
           <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
+          <template v-if="post.attachments?.length">
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span class="meta-att tabular"><Paperclip :size="12" /> {{ formatNumberFa(post.attachments.length) }} فایل</span>
+          </template>
           <template v-if="post.is_pinned">
             <span class="meta-sep" aria-hidden="true">·</span>
             <span class="meta-accent">سنجاق‌شده</span>
@@ -126,12 +152,21 @@ onMounted(loadPosts)
   padding: 16px 20px;
 }
 
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex: 1;
+  justify-content: flex-end;
+}
+
 .search-box {
   display: flex;
   gap: 8px;
   flex: 1;
-  min-width: 240px;
-  max-width: 390px;
+  min-width: 220px;
+  max-width: 360px;
 }
 
 .post-item {
@@ -166,6 +201,14 @@ onMounted(loadPosts)
   gap: 8px;
   font-weight: 700;
   font-size: 0.88rem;
+}
+
+.meta-att {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--primary);
+  font-weight: 700;
 }
 
 .muted {

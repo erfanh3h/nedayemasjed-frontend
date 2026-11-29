@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Calendar, Lock, MapPin, Users } from 'lucide-vue-next'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { PublicApi } from '../services/api'
 import type { EventItem } from '../types'
 import { eventCategoryLabel, formatNumberFa, formatToman, resolveMediaUrl } from '../utils/format'
@@ -12,6 +13,8 @@ const events = ref<EventItem[]>([])
 const loading = ref(true)
 const category = ref('')
 const accessFilter = ref<'all' | 'guest' | 'auth'>('all')
+const fromDate = ref('')
+const toDate = ref('')
 
 const categories = [
   { key: '', label: 'همه' },
@@ -31,7 +34,11 @@ const filteredEvents = computed(() => {
 async function loadEvents() {
   loading.value = true
   try {
-    const res = await PublicApi.getEvents(category.value || undefined)
+    const res = await PublicApi.getEvents({
+      category: category.value || undefined,
+      from_date: fromDate.value || undefined,
+      to_date: toDate.value || undefined,
+    })
     events.value = res.items
   } finally {
     loading.value = false
@@ -69,6 +76,15 @@ onMounted(loadEvents)
         <button type="button" class="pill-btn" :class="{ active: accessFilter === 'guest' }" @click="accessFilter = 'guest'">مهمان مجاز</button>
         <button type="button" class="pill-btn" :class="{ active: accessFilter === 'auth' }" @click="accessFilter = 'auth'">ویژه اعضا</button>
       </div>
+      <PersianDatePicker
+        v-model:from-value="fromDate"
+        v-model:to-value="toDate"
+        range
+        mode="iso"
+        compact
+        placeholder="بازه تاریخ..."
+        @range-change="loadEvents"
+      />
     </div>
 
     <div v-if="loading" class="grid grid-2">
@@ -104,7 +120,7 @@ onMounted(loadEvents)
           </div>
         </div>
         <div class="meta tabular">
-          <span><Calendar :size="14" /> {{ evt.start_at }}</span>
+          <span><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
           <span><MapPin :size="14" /> {{ evt.location }}</span>
           <span>
             <Users :size="14" />

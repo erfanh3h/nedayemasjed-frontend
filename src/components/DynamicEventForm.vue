@@ -24,7 +24,7 @@ const answers = reactive<Record<string, unknown>>({})
 const uploadingField = ref<string | null>(null)
 
 function isDateField(field: { field_type: string; name: string; label: string }) {
-  if (field.field_type === 'date') return true
+  if (field.field_type === 'date' || field.field_type === 'date_range') return true
   if (field.field_type === 'text') {
     return /تاریخ|تولد|date|birth/i.test(`${field.name} ${field.label}`)
   }
@@ -254,8 +254,10 @@ async function handleSubmit() {
           v-else-if="isDateField(field)"
           :model-value="String(answers[field.name] ?? '')"
           @update:model-value="answers[field.name] = $event"
+          :range="field.field_type === 'date_range'"
+          :allow-range="field.field_type !== 'date_range'"
           :required="field.required"
-          :placeholder="field.placeholder || 'انتخاب تاریخ شمسی...'"
+          :placeholder="field.placeholder || (field.field_type === 'date_range' ? 'انتخاب بازه تاریخ شمسی...' : 'انتخاب تاریخ شمسی...')"
         />
         <input
           v-else

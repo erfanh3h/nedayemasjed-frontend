@@ -1,20 +1,84 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { ArrowRight, Send } from 'lucide-vue-next'
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  File as FileIcon,
+  FileText,
+  Maximize2,
+  Music,
+  Paperclip,
+  Send,
+  X,
+} from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
-import type { PostItem } from '../types'
+import type { PostAttachment, PostItem } from '../types'
 import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
 
 const route = useRoute()
 const post = ref<PostItem | null>(null)
 const loading = ref(true)
+const lightboxIndex = ref<number | null>(null)
 
 const readingMinutes = computed(() => {
   const words = (post.value?.content || '').split(/\s+/).filter(Boolean).length
   return Math.max(1, Math.ceil(words / 180))
 })
+
+const allAttachments = computed<PostAttachment[]>(() => post.value?.attachments || [])
+const imageAttachments = computed(() => allAttachments.value.filter((a) => a.file_type === 'image'))
+const videoAttachments = computed(() => allAttachments.value.filter((a) => a.file_type === 'video'))
+const audioAttachments = computed(() => allAttachments.value.filter((a) => a.file_type === 'audio'))
+const otherFileAttachments = computed(() =>
+  allAttachments.value.filter((a) => a.file_type === 'document' || a.file_type === 'file'),
+)
+
+const lightboxImages = computed(() => {
+  const imgs: Array<{ url: string; title: string; caption?: string }> = []
+  if (post.value?.cover_image_url) {
+    imgs.push({
+      url: resolveMediaUrl(post.value.cover_image_url),
+      title: post.value.title,
+    })
+  }
+  for (const a of imageAttachments.value) {
+    const resolved = resolveMediaUrl(a.url)
+    if (!imgs.some((x) => x.url === resolved)) {
+      imgs.push({
+        url: resolved,
+        title: a.title || a.original_filename || post.value?.title || 'تصویر',
+        caption: a.caption,
+      })
+    }
+  }
+  return imgs
+})
+
+const currentLightbox = computed(() => {
+  if (lightboxIndex.value === null) return null
+  return lightboxImages.value[lightboxIndex.value] || null
+})
+
+function openLightboxByUrl(rawUrl: string) {
+  const resolved = resolveMediaUrl(rawUrl)
+  const idx = lightboxImages.value.findIndex((i) => i.url === resolved)
+  lightboxIndex.value = idx >= 0 ? idx : 0
+}
+
+function stepLightbox(delta: -1 | 1) {
+  if (lightboxIndex.value === null || lightboxImages.value.length === 0) return
+  lightboxIndex.value = (lightboxIndex.value + delta + lightboxImages.value.length) % lightboxImages.value.length
+}
+
+function formatSize(bytes: number): string {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
 
 onMounted(async () => {
   try {
@@ -29,7 +93,7 @@ onMounted(async () => {
   <div class="container section">
     <div v-if="loading" class="skeleton" style="height: 360px; max-width: 780px; margin-inline: auto" />
 
-    <article v-else-if="post" class="card article-card">
+    <article v-else-if="post" class="card channel-post-card">
       <nav class="breadcrumb" aria-label="مسیر صفحه">
         <RouterLink to="/">خانه</RouterLink>
         <span>/</span>
@@ -38,27 +102,115 @@ onMounted(async () => {
         <span class="muted">{{ postCategoryLabel(post.category) }}</span>
       </nav>
 
-      <div class="meta-inline" style="margin-bottom: 12px">
-        <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
-        <span class="meta-sep" aria-hidden="true">·</span>
-        <span class="tabular">{{ formatJalaliDate(post.created_at) }}</span>
-        <span class="meta-sep" aria-hidden="true">·</span>
-        <span class="tabular">{{ formatNumberFa(post.views_count) }} بازدید</span>
-        <span class="meta-sep" aria-hidden="true">·</span>
-        <span class="tabular">مطالعه {{ formatNumberFa(readingMinutes) }} دقیقه</span>
+      <!-- Channel Post Header -->
+      <div class="channel-head">
+        <div class="channel-avatar">
+          <img src="/logo.jpg" alt="کانال ندای مسجد" />
+        </div>
+        <div class="channel-meta-col">
+          <div class="channel-name-row">
+            <strong>کانال رسمی ندای مسجد</strong>
+            <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
+          </div>
+          <div class="meta-inline tabular">
+            <span>{{ formatJalaliDate(post.created_at) }}</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>{{ formatNumberFa(post.views_count) }} بازدید</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>مطالعه {{ formatNumberFa(readingMinutes) }} دقیقه</span>
+            <template v-if="allAttachments.length">
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span class="att-count-pill"><Paperclip :size="12" /> {{ formatNumberFa(allAttachments.length) }} فایل پیوست</span>
+            </template>
+          </div>
+        </div>
       </div>
 
       <h1 class="article-title">{{ post.title }}</h1>
       <p v-if="post.summary" class="lead">{{ post.summary }}</p>
 
-      <img v-if="post.cover_image_url" :src="resolveMediaUrl(post.cover_image_url)" :alt="post.title" class="cover" />
+      <!-- Cover Image -->
+      <div v-if="post.cover_image_url" class="cover-wrap" @click="openLightboxByUrl(post.cover_image_url)">
+        <img :src="resolveMediaUrl(post.cover_image_url)" :alt="post.title" class="cover" />
+        <span class="zoom-badge" title="بزرگنمایی"><Maximize2 :size="15" /></span>
+      </div>
 
+      <!-- Channel Album (Images) -->
+      <div v-if="imageAttachments.length" class="media-album" :class="{ 'single-album': imageAttachments.length === 1 }">
+        <div
+          v-for="img in imageAttachments"
+          :key="img.id || img.url"
+          class="album-tile"
+          @click="openLightboxByUrl(img.url)"
+        >
+          <img :src="resolveMediaUrl(img.url)" :alt="img.title || post.title" class="album-img" loading="lazy" />
+          <div v-if="img.caption || img.title" class="album-caption">
+            {{ img.caption || img.title }}
+          </div>
+        </div>
+      </div>
+
+      <!-- Video Attachments -->
+      <div v-if="videoAttachments.length" class="channel-media-stack">
+        <div v-for="vid in videoAttachments" :key="vid.id || vid.url" class="video-card">
+          <video controls preload="metadata" :src="resolveMediaUrl(vid.url)" class="channel-video" />
+          <div v-if="vid.title || vid.caption" class="media-caption-bar">
+            <strong>{{ vid.title }}</strong>
+            <span v-if="vid.caption" class="muted">{{ vid.caption }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Audio / Voice Attachments (Telegram/Eitaa-style voice player cards) -->
+      <div v-if="audioAttachments.length" class="channel-media-stack">
+        <div v-for="aud in audioAttachments" :key="aud.id || aud.url" class="voice-card">
+          <div class="voice-head">
+            <div class="voice-icon"><Music :size="18" /></div>
+            <div class="voice-meta">
+              <strong>{{ aud.title || aud.original_filename || 'فایل صوتی' }}</strong>
+              <span class="muted small tabular">{{ formatSize(aud.size_bytes) }} <template v-if="aud.caption">· {{ aud.caption }}</template></span>
+            </div>
+            <a :href="resolveMediaUrl(aud.url)" :download="aud.original_filename || true" class="btn btn-outline btn-sm">
+              <Download :size="14" /> دریافت
+            </a>
+          </div>
+          <audio controls preload="metadata" :src="resolveMediaUrl(aud.url)" class="voice-player" />
+        </div>
+      </div>
+
+      <!-- Document & Any-Type File Attachments -->
+      <div v-if="otherFileAttachments.length" class="channel-media-stack">
+        <a
+          v-for="doc in otherFileAttachments"
+          :key="doc.id || doc.url"
+          :href="resolveMediaUrl(doc.url)"
+          :download="doc.original_filename || true"
+          target="_blank"
+          rel="noopener"
+          class="file-card"
+        >
+          <div class="file-ico">
+            <FileText v-if="doc.file_type === 'document'" :size="20" />
+            <FileIcon v-else :size="20" />
+          </div>
+          <div class="file-info">
+            <strong>{{ doc.title || doc.original_filename || 'فایل پیوست' }}</strong>
+            <div class="muted small tabular">
+              <span dir="ltr">{{ doc.original_filename }}</span> · {{ formatSize(doc.size_bytes) }}
+              <template v-if="doc.caption"> · {{ doc.caption }}</template>
+            </div>
+          </div>
+          <span class="btn btn-primary btn-sm">
+            <Download :size="14" /> دانلود فایل
+          </span>
+        </a>
+      </div>
+
+      <!-- Post Text Body -->
       <div class="content-body">{{ post.content }}</div>
 
       <div v-if="post.tags?.length" class="tags-row">
-        <span v-for="(t, i) in post.tags" :key="t" class="tag-text">
-          <span v-if="i > 0" class="meta-sep">·</span> #{{ t }}
-        </span>
+        <span v-for="t in post.tags" :key="t" class="tag-pill">#{{ t }}</span>
       </div>
 
       <div class="article-actions">
@@ -73,19 +225,52 @@ onMounted(async () => {
     </article>
 
     <div v-else class="card empty-state">مطلب مورد نظر یافت نشد.</div>
+
+    <!-- Image Lightbox Modal -->
+    <div v-if="currentLightbox" class="lightbox" @click.self="lightboxIndex = null">
+      <div class="lightbox-inner">
+        <button type="button" class="lightbox-close" aria-label="بستن" @click="lightboxIndex = null"><X :size="20" /></button>
+        <button
+          v-if="lightboxImages.length > 1"
+          type="button"
+          class="lightbox-nav lightbox-prev"
+          aria-label="تصویر قبلی"
+          @click="stepLightbox(-1)"
+        >
+          <ChevronRight :size="22" />
+        </button>
+        <img :src="currentLightbox.url" :alt="currentLightbox.title" />
+        <button
+          v-if="lightboxImages.length > 1"
+          type="button"
+          class="lightbox-nav lightbox-next"
+          aria-label="تصویر بعدی"
+          @click="stepLightbox(1)"
+        >
+          <ChevronLeft :size="22" />
+        </button>
+        <div class="lightbox-caption">
+          <strong>{{ currentLightbox.title }}</strong>
+          <span v-if="currentLightbox.caption"> — {{ currentLightbox.caption }}</span>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.article-card {
+.channel-post-card {
   max-width: 780px;
   margin-inline: auto;
-  padding: 36px 40px;
+  padding: 30px 34px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 @media (max-width: 640px) {
-  .article-card {
-    padding: 24px 20px;
+  .channel-post-card {
+    padding: 20px 16px;
   }
 }
 
@@ -94,36 +279,252 @@ onMounted(async () => {
   gap: 8px;
   font-size: 0.82rem;
   color: var(--text-muted);
-  margin-bottom: 18px;
 }
 
 .breadcrumb a:hover {
   color: var(--primary);
 }
 
+.channel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.channel-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+.channel-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.channel-meta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.channel-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.att-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary);
+  font-weight: 700;
+}
+
 .article-title {
-  margin: 0 0 12px;
-  font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+  margin: 4px 0 0;
+  font-size: clamp(1.45rem, 2.7vw, 2rem);
   font-weight: 800;
   line-height: 1.38;
   text-wrap: balance;
 }
 
 .lead {
-  font-size: 1.04rem;
+  font-size: 1.02rem;
   color: var(--text-muted);
-  line-height: 1.9;
-  margin: 0 0 22px;
-  padding-bottom: 18px;
+  line-height: 1.85;
+  margin: 0;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--border-color);
+}
+
+.cover-wrap {
+  position: relative;
+  cursor: zoom-in;
 }
 
 .cover {
   width: 100%;
-  max-height: 420px;
+  max-height: 440px;
   object-fit: cover;
   border-radius: 14px;
-  margin-bottom: 22px;
+  display: block;
+}
+
+.zoom-badge {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.58);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+}
+
+.media-album {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.media-album.single-album {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 560px) {
+  .media-album {
+    grid-template-columns: 1fr;
+  }
+}
+
+.album-tile {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  cursor: zoom-in;
+  background: var(--bg-subtle);
+}
+
+.album-img {
+  width: 100%;
+  height: 230px;
+  object-fit: cover;
+  display: block;
+}
+
+.single-album .album-img {
+  height: auto;
+  max-height: 420px;
+}
+
+.album-caption {
+  padding: 7px 11px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border-top: 1px solid var(--border-color);
+}
+
+.channel-media-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.video-card {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+
+.channel-video {
+  width: 100%;
+  max-height: 420px;
+  display: block;
+  background: #000;
+}
+
+.media-caption-bar {
+  padding: 9px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.86rem;
+}
+
+.voice-card {
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.voice-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.voice-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.voice-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.voice-player {
+  width: 100%;
+  height: 38px;
+}
+
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.file-card:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.file-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.small {
+  font-size: 0.8rem;
 }
 
 .content-body {
@@ -137,9 +538,15 @@ onMounted(async () => {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  margin-top: 24px;
-  font-size: 0.84rem;
-  color: var(--text-muted);
+}
+
+.tag-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .article-actions {
@@ -147,8 +554,75 @@ onMounted(async () => {
   gap: 10px;
   flex-wrap: wrap;
   align-items: center;
-  margin-top: 26px;
-  padding-top: 20px;
+  margin-top: 8px;
+  padding-top: 18px;
   border-top: 1px solid var(--border-color);
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  background: rgba(0, 0, 0, 0.86);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.lightbox-inner {
+  position: relative;
+  max-width: 940px;
+  width: 100%;
+  text-align: center;
+}
+
+.lightbox-inner img {
+  max-width: 100%;
+  max-height: 80vh;
+  border-radius: 14px;
+}
+
+.lightbox-caption {
+  color: #ffffff;
+  margin-top: 10px;
+  font-size: 0.94rem;
+}
+
+.lightbox-close {
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #111111;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #111111;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.lightbox-prev {
+  right: 12px;
+}
+
+.lightbox-next {
+  left: 12px;
 }
 </style>

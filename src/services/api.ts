@@ -65,10 +65,12 @@ export class PublicApi {
     return this.request<SiteSettings>('/api/public/settings')
   }
 
-  static getPosts(params: { category?: string; q?: string } = {}): Promise<{ items: PostItem[]; total: number }> {
+  static getPosts(params: { category?: string; q?: string; from_date?: string; to_date?: string } = {}): Promise<{ items: PostItem[]; total: number }> {
     const qs = new URLSearchParams()
     if (params.category) qs.set('category', params.category)
     if (params.q) qs.set('q', params.q)
+    if (params.from_date) qs.set('from_date', params.from_date)
+    if (params.to_date) qs.set('to_date', params.to_date)
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/posts${suffix}`)
   }
@@ -77,8 +79,16 @@ export class PublicApi {
     return this.request(`/api/public/posts/${encodeURIComponent(slugOrId)}`)
   }
 
-  static getEvents(category?: string): Promise<{ items: EventItem[] }> {
-    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+  static getEvents(params?: string | { category?: string; from_date?: string; to_date?: string }): Promise<{ items: EventItem[] }> {
+    const qs = new URLSearchParams()
+    if (typeof params === 'string') {
+      if (params) qs.set('category', params)
+    } else if (params) {
+      if (params.category) qs.set('category', params.category)
+      if (params.from_date) qs.set('from_date', params.from_date)
+      if (params.to_date) qs.set('to_date', params.to_date)
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/events${suffix}`)
   }
 

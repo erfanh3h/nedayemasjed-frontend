@@ -33,7 +33,7 @@ const faqs = ref<FaqItem[]>([])
 const saving = ref(false)
 
 function isDateField(fld: { field_type: string; name: string; label: string }) {
-  if (fld.field_type === 'date') return true
+  if (fld.field_type === 'date' || fld.field_type === 'date_range') return true
   if (fld.field_type === 'text') {
     return /تاریخ|تولد|date|birth/i.test(`${fld.name} ${fld.label}`)
   }
@@ -142,7 +142,13 @@ async function saveProfile() {
                     <option v-for="opt in fld.options" :key="opt" :value="opt">{{ opt }}</option>
                   </select>
                   <textarea v-else-if="fld.field_type === 'textarea'" v-model="youthAnswers[fld.name]" class="textarea" rows="2" />
-                  <PersianDatePicker v-else-if="isDateField(fld)" v-model="youthAnswers[fld.name]" placeholder="انتخاب تاریخ شمسی..." />
+                  <PersianDatePicker
+                    v-else-if="isDateField(fld)"
+                    v-model="youthAnswers[fld.name]"
+                    :range="fld.field_type === 'date_range'"
+                    :allow-range="fld.field_type !== 'date_range'"
+                    :placeholder="fld.field_type === 'date_range' ? 'انتخاب بازه تاریخ شمسی...' : 'انتخاب تاریخ شمسی...'"
+                  />
                   <input v-else v-model="youthAnswers[fld.name]" :type="fld.field_type === 'number' ? 'number' : 'text'" class="input" />
                 </div>
               </template>
@@ -166,7 +172,13 @@ async function saveProfile() {
                     <option v-for="opt in fld.options" :key="opt" :value="opt">{{ opt }}</option>
                   </select>
                   <textarea v-else-if="fld.field_type === 'textarea'" v-model="basijAnswers[fld.name]" class="textarea" rows="2" />
-                  <PersianDatePicker v-else-if="isDateField(fld)" v-model="basijAnswers[fld.name]" placeholder="انتخاب تاریخ شمسی..." />
+                  <PersianDatePicker
+                    v-else-if="isDateField(fld)"
+                    v-model="basijAnswers[fld.name]"
+                    :range="fld.field_type === 'date_range'"
+                    :allow-range="fld.field_type !== 'date_range'"
+                    :placeholder="fld.field_type === 'date_range' ? 'انتخاب بازه تاریخ شمسی...' : 'انتخاب تاریخ شمسی...'"
+                  />
                   <input v-else v-model="basijAnswers[fld.name]" :type="fld.field_type === 'number' ? 'number' : 'text'" class="input" />
                 </div>
               </template>
