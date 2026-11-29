@@ -6,6 +6,7 @@ import {
   Calendar,
   Clock,
   HeartHandshake,
+  HelpCircle,
   Lock,
   Newspaper,
   Play,
@@ -15,6 +16,7 @@ import {
   Users,
 } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
+import { appStore } from '../stores/appStore'
 import type { HomeBundle } from '../types'
 import {
   eventCategoryLabel,
@@ -24,9 +26,23 @@ import {
   postCategoryLabel,
   resolveMediaUrl,
 } from '../utils/format'
+import { calculateIranPrayerTimes, IRAN_PROVINCES } from '../utils/prayerTimes'
+
+defineOptions({ name: 'HomeView' })
+
+const PROVINCE_KEY = 'nedayemasjed_province_id'
+const selectedProvinceId = ref<string>(localStorage.getItem(PROVINCE_KEY) || 'qom')
 
 const loading = ref(true)
 const bundle = ref<HomeBundle | null>(null)
+const zikrCount = ref(0)
+const zikrBusy = ref(false)
+
+const prayerData = computed(() => calculateIranPrayerTimes(selectedProvinceId.value))
+
+function onProvinceChange() {
+  localStorage.setItem(PROVINCE_KEY, selectedProvinceId.value)
+}
 
 const orderedSections = computed(() => {
   const list = bundle.value?.settings?.home_sections || []
@@ -38,9 +54,22 @@ function campaignPct(collected: number, goal: number): number {
   return Math.min(100, Math.round((collected / goal) * 100))
 }
 
+async function sendSalavat(amount = 1) {
+  if (zikrBusy.value) return
+  zikrBusy.value = true
+  try {
+    const res = await PublicApi.incrementZikr(amount)
+    zikrCount.value = res.count
+    appStore.toast('التماس دعا — ذکر شما ثبت شد.', 'success')
+  } finally {
+    zikrBusy.value = false
+  }
+}
+
 onMounted(async () => {
   try {
     bundle.value = await PublicApi.getHome()
+    zikrCount.value = bundle.value.zikr_count || 0
   } finally {
     loading.value = false
   }
@@ -65,8 +94,7 @@ onMounted(async () => {
           <div class="hero-content">
             <div class="hero-eyebrow">
               <Sparkles :size="14" />
-              <span>پایگاه رسمی ندای مسجد</span>
-              <span class="eitaa-chip" dir="ltr">{{ bundle.settings.contact.eitaa_id }}</span>
+              <span>{{ bundle.settings.site_name }}</span>
             </div>
             <h1 class="hero-title">{{ bundle.settings.theme.hero_title || bundle.settings.site_name }}</h1>
             <p class="hero-subtitle">{{ bundle.settings.theme.hero_subtitle || bundle.settings.site_subtitle }}</p>
@@ -109,25 +137,33 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- 2. PRAYER TIMES -->
+      <!-- 2. REAL ASTRONOMICAL PRAYER TIMES (Default: Qom + User Province Selector) -->
       <section v-else-if="sec.type === 'prayer_times'" class="container section-tight">
         <div class="card prayer-card">
           <div class="prayer-head">
             <div class="prayer-title-row">
               <div class="icon-circle"><Clock :size="18" /></div>
               <div>
-                <h3>{{ sec.title || 'اوقات شرعی امروز' }} — افق {{ bundle.settings.prayer_times.city }}</h3>
-                <span class="muted small">{{ bundle.settings.prayer_times.note }}</span>
+                <h3>{{ sec.title || 'اوقات شرعی امروز' }} — افق {{ prayerData.province.name }}</h3>
+                <span class="muted small">{{ prayerData.jalaliDate }}</span>
               </div>
+            </div>
+
+            <div class="province-picker">
+              <label for="prov-select" class="muted small">انتخاب استان:</label>
+              <select id="prov-select" v-model="selectedProvinceId" class="select province-select" @change="onProvinceChange">
+                <option v-for="p in IRAN_PROVINCES" :key="p.id" :value="p.id">{{ p.name }}</option>
+              </select>
             </div>
           </div>
           <div class="prayer-grid">
-            <div class="prayer-pill"><span>اذان صبح</span><strong>{{ bundle.settings.prayer_times.fajr }}</strong></div>
-            <div class="prayer-pill"><span>طلوع آفتاب</span><strong>{{ bundle.settings.prayer_times.sunrise }}</strong></div>
-            <div class="prayer-pill"><span>اذان ظهر</span><strong>{{ bundle.settings.prayer_times.dhuhr }}</strong></div>
-            <div class="prayer-pill"><span>عصر</span><strong>{{ bundle.settings.prayer_times.asr }}</strong></div>
-            <div class="prayer-pill"><span>اذان مغرب</span><strong>{{ bundle.settings.prayer_times.maghrib }}</strong></div>
-            <div class="prayer-pill"><span>عشا</span><strong>{{ bundle.settings.prayer_times.isha }}</strong></div>
+            <div class="prayer-pill"><span>اذان صبح</span><strong>{{ prayerData.fajr }}</strong></div>
+            <div class="prayer-pill"><span>طلوع آفتاب</span><strong>{{ prayerData.sunrise }}</strong></div>
+            <div class="prayer-pill"><span>اذان ظهر</span><strong>{{ prayerData.dhuhr }}</strong></div>
+            <div class="prayer-pill"><span>عصر</span><strong>{{ prayerData.asr }}</strong></div>
+            <div class="prayer-pill"><span>اذان مغرب</span><strong>{{ prayerData.maghrib }}</strong></div>
+            <div class="prayer-pill"><span>عشا</span><strong>{{ prayerData.isha }}</strong></div>
+            <div class="prayer-pill"><span>نیمه‌شب شرعی</span><strong>{{ prayerData.midnight }}</strong></div>
           </div>
         </div>
       </section>
@@ -246,7 +282,46 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- 6. MEDIA SHOWCASE -->
+      <!-- 6. ZIKR / SALAVAT COUNTER -->
+      <section v-else-if="sec.type === 'zikr_counter' && bundle.settings.features.zikr_enabled" class="container section-tight">
+        <div class="card zikr-card">
+          <div>
+            <span class="badge badge-accent">{{ bundle.settings.features.zikr_title }}</span>
+            <h3 style="margin: 8px 0 4px">{{ bundle.settings.features.zikr_phrase }}</h3>
+            <p class="muted">
+              تاکنون <strong>{{ formatNumberFa(zikrCount) }}</strong> ذکر ثبت شده
+              (هدف: {{ formatNumberFa(bundle.settings.features.zikr_goal) }})
+            </p>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap">
+            <button class="btn btn-primary" :disabled="zikrBusy" @click="sendSalavat(1)">+۱ صلوات</button>
+            <button class="btn btn-accent" :disabled="zikrBusy" @click="sendSalavat(5)">+۵ صلوات</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Q&A HIGHLIGHTS -->
+      <section v-else-if="sec.type === 'qa_highlights' && bundle.faqs?.length" class="container section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">{{ sec.title }}</h2>
+            <p class="section-subtitle">{{ sec.subtitle }}</p>
+          </div>
+          <RouterLink to="/qa" class="btn btn-outline btn-sm">پرسش و پاسخ کامل ←</RouterLink>
+        </div>
+        <div class="grid grid-2">
+          <div v-for="faq in bundle.faqs.slice(0, sec.limit || 4)" :key="faq.id" class="card">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px">
+              <HelpCircle :size="16" color="var(--primary)" />
+              <span class="badge">{{ faq.category }}</span>
+            </div>
+            <h4 style="margin: 0 0 8px">{{ faq.question }}</h4>
+            <p class="muted">{{ faq.answer }}</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. MEDIA SHOWCASE -->
       <section v-else-if="sec.type === 'media_showcase' && bundle.media.length" class="container section">
         <div class="section-header">
           <div>
@@ -269,7 +344,7 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- 7. EITAA BANNER -->
+      <!-- 9. EITAA BANNER -->
       <section v-else-if="sec.type === 'eitaa_banner'" class="container section">
         <div class="card eitaa-banner">
           <div>
@@ -313,71 +388,41 @@ onMounted(async () => {
   border-radius: 999px; background: var(--accent-soft); color: #946506; font-size: 0.8rem; font-weight: 700;
 }
 [data-theme='dark'] .hero-eyebrow { color: var(--accent); }
-.eitaa-chip { opacity: 0.85; font-family: monospace; }
 .hero-title { font-size: clamp(1.65rem, 3vw, 2.35rem); margin: 14px 0 10px; line-height: 1.35; }
 .hero-subtitle { color: var(--text-muted); margin: 0 0 22px; font-size: 0.98rem; max-width: 58ch; }
 .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .hero-media img { width: 100%; border-radius: 18px; max-height: 310px; object-fit: cover; }
 
 .hero-spotlight {
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 20px;
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  box-shadow: var(--shadow-sm);
+  background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 20px;
+  padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 18px; box-shadow: var(--shadow-sm);
 }
-.spotlight-emblem {
-  width: 148px;
-  height: 148px;
-  border-radius: 24px;
-  object-fit: cover;
-  box-shadow: var(--shadow-md);
-}
-.spotlight-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  width: 100%;
-}
+.spotlight-emblem { width: 148px; height: 148px; border-radius: 24px; object-fit: cover; box-shadow: var(--shadow-md); }
+.spotlight-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
 .stat-pill {
-  background: var(--bg-subtle);
-  border-radius: 12px;
-  padding: 10px 8px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  background: var(--bg-subtle); border-radius: 12px; padding: 10px 8px; text-align: center;
+  display: flex; flex-direction: column; gap: 2px;
 }
 .stat-pill strong { font-size: 1.15rem; color: var(--primary); }
 .stat-pill span { font-size: 0.76rem; color: var(--text-muted); }
 
 .prayer-card { display: flex; flex-direction: column; gap: 14px; }
+.prayer-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .prayer-title-row { display: flex; align-items: center; gap: 12px; }
 .prayer-title-row h3 { margin: 0; font-size: 1.05rem; }
+.province-picker { display: flex; align-items: center; gap: 8px; }
+.province-select { width: auto; min-width: 190px; padding: 7px 12px; }
 .icon-circle {
   width: 38px; height: 38px; border-radius: 11px; background: var(--primary-soft);
   color: var(--primary); display: grid; place-items: center; flex-shrink: 0;
 }
-.prayer-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-  gap: 10px;
-}
+.prayer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 10px; }
 .prayer-pill {
-  background: var(--bg-subtle);
-  border-radius: 12px;
-  padding: 11px 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
+  background: var(--bg-subtle); border-radius: 12px; padding: 11px 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
 }
-.prayer-pill span { font-size: 0.8rem; color: var(--text-muted); }
-.prayer-pill strong { font-size: 1.12rem; color: var(--primary); }
+.prayer-pill span { font-size: 0.79rem; color: var(--text-muted); }
+.prayer-pill strong { font-size: 1.08rem; color: var(--primary); }
 
 .camp-card, .event-card, .post-card { display: flex; flex-direction: column; gap: 10px; }
 .camp-card h3, .event-card h3, .post-card h3 { margin: 2px 0 0; font-size: 1.06rem; }
@@ -390,8 +435,7 @@ onMounted(async () => {
 .post-placeholder {
   height: 110px; border-radius: 12px;
   background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft));
-  color: var(--primary); display: flex; align-items: center; justify-content: center; gap: 8px;
-  font-weight: 700; font-size: 0.9rem;
+  color: var(--primary); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700;
 }
 .date-text { font-size: 0.79rem; color: var(--text-muted); margin-top: auto; }
 .muted { color: var(--text-muted); font-size: 0.9rem; margin: 0; }
@@ -399,6 +443,10 @@ onMounted(async () => {
 .media-icon-box {
   height: 120px; border-radius: 12px; background: var(--bg-subtle);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+}
+.zikr-card {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+  background: linear-gradient(120deg, var(--bg-card), var(--accent-soft));
 }
 .eitaa-banner {
   display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;

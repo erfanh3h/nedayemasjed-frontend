@@ -1,25 +1,56 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { Check, HeartHandshake, UserCheck } from 'lucide-vue-next'
+import { Check, CheckCircle2, Copy, CreditCard, HeartHandshake, Upload, UserCheck } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
-import type { CampaignItem } from '../types'
+import type { CampaignItem, PaymentItem } from '../types'
 import { formatJalaliDate, formatToman, resolveMediaUrl } from '../utils/format'
+
+defineOptions({ name: 'DonationsView' })
 
 const route = useRoute()
 const campaigns = ref<CampaignItem[]>([])
 const recentDonors = ref<Array<{ id: string; donor_name: string; target_title: string; amount_toman: number; verified_at: string }>>([])
+const selectedCategory = ref('')
 const selectedCampaignId = ref('')
 const amount = ref<number>(100000)
 const guestName = ref('')
 const guestMobile = ref('')
 const isAnonymous = ref(false)
 const note = ref('')
-const submitting = ref(false)
 
-const selectedCampaign = computed(() =>
-  campaigns.value.find((c) => c.id === selectedCampaignId.value || c.slug === selectedCampaignId.value) || campaigns.value[0] || null,
+const paymentMethod = ref<'card_transfer' | 'gateway'>('card_transfer')
+const receiptFile = ref<File | null>(null)
+const receiptPreview = ref('')
+const trackingRef = ref('')
+const submitting = ref(false)
+const cardResult = ref<{ payment: PaymentItem; auto_approved: boolean; message: string } | null>(null)
+
+const categoryOptions = computed(() => {
+  const fromSettings = appStore.settings?.campaign_categories || []
+  if (fromSettings.length) return [...fromSettings].sort((a, b) => a.order - b.order).map((c) => c.label)
+  return Array.from(new Set(campaigns.value.map((c) => c.category)))
+})
+
+const filteredCampaigns = computed(() => {
+  if (!selectedCategory.value) return campaigns.value
+  return campaigns.value.filter((c) => c.category === selectedCategory.value)
+})
+
+const selectedCampaign = computed(
+  () =>
+    filteredCampaigns.value.find((c) => c.id === selectedCampaignId.value || c.slug === selectedCampaignId.value) ||
+    filteredCampaigns.value[0] ||
+    null,
+)
+
+const cardNumber = computed(() => appStore.settings?.features?.card_number || '6037997750024359')
+const formattedCard = computed(() => cardNumber.value.replace(/(\d{4})(?=\d)/g, '$1-'))
+const directGatewayReady = computed(
+  () =>
+    Boolean(appStore.settings?.features?.enable_direct_gateway) ||
+    appStore.settings?.features?.active_payment_gateway === 'sandbox',
 )
 
 function pct(collected: number, goal: number): number {
@@ -27,7 +58,18 @@ function pct(collected: number, goal: number): number {
   return Math.min(100, Math.round((collected / goal) * 100))
 }
 
-onMounted(async () => {
+function copyText(val: string, msg = 'کپی شد.') {
+  navigator.clipboard.writeText(val)
+  appStore.toast(msg, 'info')
+}
+
+function handleReceiptSelect(ev: Event) {
+  const file = (ev.target as HTMLInputElement).files?.[0] || null
+  receiptFile.value = file
+  receiptPreview.value = file ? URL.createObjectURL(file) : ''
+}
+
+async function loadData() {
   const [cRes, rRes] = await Promise.all([PublicApi.getCampaigns(), PublicApi.getRecentDonations()])
   campaigns.value = cRes.items
   recentDonors.value = rRes.items
@@ -35,13 +77,54 @@ onMounted(async () => {
   const matched = campaigns.value.find((c) => c.slug === querySlug || c.id === querySlug)
   if (matched) {
     selectedCampaignId.value = matched.id
-  } else if (campaigns.value.length > 0) {
+  } else if (campaigns.value.length > 0 && !selectedCampaignId.value) {
     selectedCampaignId.value = campaigns.value[0].id
   }
-})
+}
+
+onMounted(loadData)
 
 async function handleDonate() {
   if (!selectedCampaign.value) return
+  if (paymentMethod.value === 'card_transfer') {
+    if (!receiptFile.value) {
+      appStore.toast('لطفاً تصویر فیش واریزی را بارگذاری کنید.', 'error')
+      return
+    }
+    submitting.value = true
+    try {
+      const fd = new FormData()
+      fd.append('purpose', 'donation')
+      fd.append('target_id', selectedCampaign.value.id)
+      fd.append('amount_toman', String(Number(amount.value)))
+      fd.append('receipt_file', receiptFile.value)
+      fd.append('tracking_ref', trackingRef.value)
+      fd.append('description', note.value || `حمایت از ${selectedCampaign.value.title}`)
+      fd.append('is_anonymous_public', String(isAnonymous.value))
+      if (!appStore.user) {
+        fd.append('guest_name', guestName.value)
+        fd.append('guest_mobile', guestMobile.value)
+      }
+      const res = await PublicApi.submitCardTransfer(fd)
+      cardResult.value = res
+      receiptFile.value = null
+      receiptPreview.value = ''
+      trackingRef.value = ''
+      appStore.toast(res.message, res.auto_approved ? 'success' : 'info')
+      await loadData()
+    } catch (err) {
+      appStore.toast(err instanceof Error ? err.message : 'خطا در ثبت فیش', 'error')
+    } finally {
+      submitting.value = false
+    }
+    return
+  }
+
+  if (!directGatewayReady.value) {
+    appStore.toast(appStore.settings?.features?.direct_gateway_note || 'درگاه مستقیم هنوز فعال نشده است.', 'info')
+    return
+  }
+
   submitting.value = true
   try {
     const res = await PublicApi.initiatePayment({
@@ -68,18 +151,35 @@ async function handleDonate() {
     <div class="section-header">
       <div>
         <h1 class="section-title">نذورات، صدقات و حمایت‌های مردمی</h1>
-        <p class="section-subtitle">مشارکت آنلاین به نام کاربر عضو یا مهمان (بدون نیاز به ثبت‌نام)</p>
+        <p class="section-subtitle">مشارکت آنلاین به روش کارت به کارت (با بررسی هوشمند فیش) یا درگاه بانکی</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 20px">
+      <div class="filter-pills">
+        <button class="pill-btn" :class="{ active: selectedCategory === '' }" @click="selectedCategory = ''">
+          همه پویش‌ها
+        </button>
+        <button
+          v-for="cat in categoryOptions"
+          :key="cat"
+          class="pill-btn"
+          :class="{ active: selectedCategory === cat }"
+          @click="selectedCategory = cat"
+        >
+          {{ cat }}
+        </button>
       </div>
     </div>
 
     <div class="donations-layout">
       <div class="campaigns-col">
         <div
-          v-for="camp in campaigns"
+          v-for="camp in filteredCampaigns"
           :key="camp.id"
           class="card card-interactive camp-box"
           :class="{ active: selectedCampaign?.id === camp.id }"
-          @click="selectedCampaignId = camp.id"
+          @click="selectedCampaignId = camp.id; cardResult = null"
         >
           <img v-if="camp.cover_image_url" :src="resolveMediaUrl(camp.cover_image_url)" :alt="camp.title" class="thumb" />
           <div class="camp-head">
@@ -118,8 +218,23 @@ async function handleDonate() {
       </div>
 
       <div class="card checkout-box">
-        <h3 style="margin-top: 0">فرم پرداخت نذر و حمایت</h3>
-        <form v-if="selectedCampaign" class="pay-form" @submit.prevent="handleDonate">
+        <h3 style="margin-top: 0">پرداخت نذر و حمایت</h3>
+
+        <div v-if="cardResult" class="success-result">
+          <CheckCircle2 :size="32" color="var(--success)" />
+          <strong>{{ cardResult.auto_approved ? 'واریز شما تایید و ثبت شد!' : 'فیش دریافت شد (در انتظار بررسی)' }}</strong>
+          <p class="muted">{{ cardResult.message }}</p>
+          <div class="code-box">
+            <span>کد پیگیری:</span>
+            <strong dir="ltr">{{ cardResult.payment.tracking_code }}</strong>
+            <button class="btn btn-outline btn-sm" @click="copyText(cardResult.payment.tracking_code, 'کد پیگیری کپی شد.')">
+              <Copy :size="13" />
+            </button>
+          </div>
+          <button class="btn btn-primary btn-sm" @click="cardResult = null">ثبت مشارکت جدید</button>
+        </div>
+
+        <form v-else-if="selectedCampaign" class="pay-form" @submit.prevent="handleDonate">
           <div class="selected-banner">پویش انتخاب‌شده: <strong>{{ selectedCampaign.title }}</strong></div>
 
           <div class="preset-grid">
@@ -168,9 +283,64 @@ async function handleDonate() {
             <input v-model="note" class="input" placeholder="مثلاً به نیت سلامتی و تعجیل در فرج" />
           </div>
 
+          <!-- 2 Payment Modes -->
+          <div class="method-tabs">
+            <button
+              type="button"
+              class="pill-btn"
+              :class="{ active: paymentMethod === 'card_transfer' }"
+              @click="paymentMethod = 'card_transfer'"
+            >
+              <CreditCard :size="14" /> کارت به کارت (فعال)
+            </button>
+            <button
+              type="button"
+              class="pill-btn"
+              :class="{ active: paymentMethod === 'gateway' }"
+              @click="paymentMethod = 'gateway'"
+            >
+              درگاه پرداخت مستقیم
+            </button>
+          </div>
+
+          <div v-if="paymentMethod === 'card_transfer'" class="card-transfer-box">
+            <div class="card-num-row">
+              <div>
+                <div class="muted small">شماره کارت جهت واریز:</div>
+                <div class="card-digits" dir="ltr">{{ formattedCard }}</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" @click="copyText(cardNumber, 'شماره کارت کپی شد.')">
+                <Copy :size="14" /> کپی شماره کارت
+              </button>
+            </div>
+            <div class="muted small">به نام: <strong>{{ appStore.settings?.features?.card_holder_name || 'پایگاه فرهنگی ندای مسجد' }}</strong></div>
+
+            <label class="receipt-upload">
+              <Upload :size="16" />
+              <span>تصویر فیش واریزی را انتخاب کنید *</span>
+              <input type="file" accept="image/*" required @change="handleReceiptSelect" />
+            </label>
+            <img v-if="receiptPreview" :src="receiptPreview" alt="پیش‌نمایش فیش" class="receipt-preview" />
+            <input v-model="trackingRef" class="input" dir="ltr" placeholder="کد پیگیری بانکی یا ۴ رقم آخر کارت (اختیاری)" />
+          </div>
+
+          <div v-else class="gateway-notice">
+            {{
+              directGatewayReady
+                ? 'با کلیک بر روی دکمه زیر به صفحه درگاه پرداخت منتقل می‌شوید.'
+                : appStore.settings?.features?.direct_gateway_note || 'درگاه پرداخت مستقیم بانکی هنوز متصل نشده است (به‌زودی فعال می‌شود). لطفاً از روش کارت به کارت استفاده کنید.'
+            }}
+          </div>
+
           <button type="submit" class="btn btn-primary" :disabled="submitting">
             <HeartHandshake :size="18" />
-            {{ submitting ? 'در حال انتقال به درگاه...' : `پرداخت ${formatToman(amount)}` }}
+            {{
+              submitting
+                ? 'در حال ثبت و بررسی...'
+                : paymentMethod === 'card_transfer'
+                  ? `ثبت فیش ${formatToman(amount)}`
+                  : `پرداخت آنلاین ${formatToman(amount)}`
+            }}
           </button>
         </form>
       </div>
@@ -191,7 +361,7 @@ async function handleDonate() {
 }
 .thumb { width: 100%; height: 160px; object-fit: cover; border-radius: 12px; }
 .progress-nums { display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--text-muted); }
-.checkout-box { position: sticky; top: 90px; }
+.checkout-box { position: sticky; top: 105px; }
 .pay-form { display: flex; flex-direction: column; gap: 14px; }
 .selected-banner { padding: 10px 12px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); font-size: 0.9rem; }
 .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -203,6 +373,21 @@ async function handleDonate() {
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .logged-info { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; background: var(--bg-subtle); font-size: 0.88rem; }
 .check-row { display: flex; align-items: center; gap: 8px; font-size: 0.84rem; }
+.method-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.card-transfer-box {
+  padding: 14px; border-radius: 14px; background: var(--bg-subtle);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.card-num-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card-digits { font-family: monospace; font-size: 1.08rem; font-weight: 800; color: var(--primary); }
+.receipt-upload {
+  display: flex; flex-direction: column; gap: 6px; padding: 11px; border-radius: 10px;
+  border: 1px dashed var(--border-strong); background: var(--bg-card); cursor: pointer; font-size: 0.84rem;
+}
+.receipt-preview { width: 100%; max-height: 170px; object-fit: contain; border-radius: 10px; }
+.gateway-notice { padding: 12px; border-radius: 10px; background: var(--accent-soft); font-size: 0.86rem; }
+.success-result { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 16px 8px; }
+.code-box { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg-subtle); }
 .donor-list { display: flex; flex-direction: column; gap: 12px; }
 .donor-row { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--border-color); gap: 10px; }
 .avatar-dot {

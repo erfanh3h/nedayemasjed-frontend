@@ -2,6 +2,7 @@ import type {
   CampaignItem,
   EventItem,
   EventRegistrationItem,
+  FaqItem,
   HomeBundle,
   MediaItem,
   PaymentItem,
@@ -27,9 +28,10 @@ export class PublicApi {
   }
 
   private static async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const isFormData = options.body instanceof FormData
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
       Accept: 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(options.headers as Record<string, string>),
     }
     const token = this.getToken()
@@ -90,8 +92,33 @@ export class PublicApi {
     })
   }
 
-  static getCampaigns(): Promise<{ items: CampaignItem[] }> {
-    return this.request('/api/public/campaigns')
+  static getCampaigns(category?: string): Promise<{ items: CampaignItem[] }> {
+    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+    return this.request(`/api/public/campaigns${suffix}`)
+  }
+
+  static uploadAttachment(file: File, kind: 'image' | 'file' = 'file'): Promise<{ url: string; original_filename: string; size_bytes: number }> {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('kind', kind)
+    return this.request('/api/public/uploads/attachment', { method: 'POST', body: fd })
+  }
+
+  static submitCardTransfer(formData: FormData): Promise<{ payment: PaymentItem; auto_approved: boolean; message: string }> {
+    return this.request('/api/payments/card-transfer', { method: 'POST', body: formData })
+  }
+
+  static incrementZikr(amount = 1): Promise<{ count: number }> {
+    return this.request(`/api/public/zikr/increment?amount=${amount}`, { method: 'POST' })
+  }
+
+  static getFaqs(category?: string): Promise<{ items: FaqItem[] }> {
+    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+    return this.request(`/api/public/faqs${suffix}`)
+  }
+
+  static askFaq(body: { question: string; category?: string; guest_name?: string; guest_mobile?: string }): Promise<{ faq: FaqItem }> {
+    return this.request('/api/public/faqs/ask', { method: 'POST', body: JSON.stringify(body) })
   }
 
   static getRecentDonations(): Promise<{

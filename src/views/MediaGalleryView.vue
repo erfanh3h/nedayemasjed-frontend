@@ -5,6 +5,8 @@ import { PublicApi } from '../services/api'
 import type { MediaItem } from '../types'
 import { formatJalaliDate, resolveMediaUrl } from '../utils/format'
 
+defineOptions({ name: 'MediaGalleryView' })
+
 const items = ref<MediaItem[]>([])
 const loading = ref(true)
 const mediaType = ref('')

@@ -6,6 +6,8 @@ import { PublicApi } from '../services/api'
 import type { PostItem } from '../types'
 import { formatJalaliDate, postCategoryLabel, resolveMediaUrl } from '../utils/format'
 
+defineOptions({ name: 'NewsListView' })
+
 const posts = ref<PostItem[]>([])
 const loading = ref(true)
 const search = ref('')

@@ -14,7 +14,11 @@ onMounted(() => {
   <div class="app-shell">
     <AppHeader />
     <main class="app-main">
-      <RouterView />
+      <RouterView v-slot="{ Component }">
+        <KeepAlive :include="['HomeView', 'NewsListView', 'EventsListView', 'DonationsView', 'MediaGalleryView', 'QaView']">
+          <component :is="Component" />
+        </KeepAlive>
+      </RouterView>
     </main>
     <AppFooter />
 

@@ -37,6 +37,7 @@ import { appStore } from '../stores/appStore'
           <RouterLink to="/events">رویدادها و ثبت‌نام</RouterLink>
           <RouterLink to="/donations">نذورات و کمک‌های مردمی</RouterLink>
           <RouterLink to="/media">آرشیو رسانه</RouterLink>
+          <RouterLink to="/qa">پرسش و پاسخ شرعی</RouterLink>
           <RouterLink to="/contact">پیگیری کد و ارسال درخواست</RouterLink>
         </div>
       </div>

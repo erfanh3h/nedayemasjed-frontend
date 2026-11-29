@@ -2,7 +2,15 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
   history: createWebHistory('/'),
-  scrollBehavior() {
+  scrollBehavior(to, _from, savedPosition) {
+    if (savedPosition) {
+      return new Promise((resolve) => {
+        setTimeout(() => resolve(savedPosition), 30)
+      })
+    }
+    if (to.hash) {
+      return { el: to.hash, behavior: 'smooth' }
+    }
     return { top: 0 }
   },
   routes: [
@@ -13,6 +21,7 @@ const router = createRouter({
     { path: '/events/:slug', name: 'event-detail', component: () => import('../views/EventDetailView.vue') },
     { path: '/donations', name: 'donations', component: () => import('../views/DonationsView.vue') },
     { path: '/media', name: 'media', component: () => import('../views/MediaGalleryView.vue') },
+    { path: '/qa', name: 'qa', component: () => import('../views/QaView.vue') },
     { path: '/contact', name: 'contact', component: () => import('../views/ContactView.vue') },
     { path: '/track', name: 'track', component: () => import('../views/ContactView.vue') },
     { path: '/auth', name: 'auth', component: () => import('../views/AuthView.vue') },

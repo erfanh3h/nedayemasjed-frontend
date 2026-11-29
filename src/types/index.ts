@@ -17,6 +17,8 @@ export interface HomeSectionItem {
     | 'upcoming_events'
     | 'latest_news'
     | 'media_showcase'
+    | 'zikr_counter'
+    | 'qa_highlights'
     | 'eitaa_banner'
     | 'custom_banner'
   title: string
@@ -24,6 +26,19 @@ export interface HomeSectionItem {
   enabled: boolean
   order: number
   limit: number
+}
+
+export interface CampaignCategoryItem {
+  id: string
+  label: string
+  order: number
+}
+
+export interface HeaderHighlightItem {
+  id: string
+  title: string
+  url: string
+  badge: string
 }
 
 export interface SiteSettings {
@@ -72,10 +87,21 @@ export interface SiteSettings {
     enable_user_registration: boolean
     enable_otp_login: boolean
     enable_password_login: boolean
+    enable_direct_gateway: boolean
+    direct_gateway_note: string
     active_payment_gateway: 'sandbox' | 'zarinpal' | 'zibal'
+    enable_card_transfer: boolean
+    card_number: string
+    card_holder_name: string
+    zikr_enabled: boolean
+    zikr_title: string
+    zikr_phrase: string
+    zikr_goal: number
   }
   navigation_links: NavLinkItem[]
   home_sections: HomeSectionItem[]
+  campaign_categories: CampaignCategoryItem[]
+  resolved_header_highlights?: HeaderHighlightItem[]
   custom_css: string
 }
 
@@ -108,7 +134,7 @@ export interface PostItem {
 export interface CustomFieldSchema {
   name: string
   label: string
-  field_type: 'text' | 'number' | 'select' | 'checkbox' | 'textarea'
+  field_type: 'text' | 'number' | 'select' | 'checkbox' | 'textarea' | 'file' | 'image'
   required: boolean
   options: string[]
   placeholder: string
@@ -169,6 +195,7 @@ export interface PaymentItem {
   authority: string
   ref_id: string | null
   gateway: string
+  payment_method?: string
   purpose: 'donation' | 'event'
   target_id: string
   target_title: string
@@ -176,9 +203,20 @@ export interface PaymentItem {
   actor_type: 'user' | 'guest'
   full_name: string
   mobile: string
-  status: 'pending' | 'paid' | 'failed'
+  receipt_image_url?: string
+  verification_mode?: string
+  status: 'pending' | 'pending_review' | 'paid' | 'failed'
   created_at: string
   verified_at: string | null
+}
+
+export interface FaqItem {
+  id: string
+  question: string
+  answer: string
+  category: string
+  asked_by: string
+  created_at: string
 }
 
 export interface EventRegistrationItem {
@@ -198,8 +236,11 @@ export interface EventRegistrationItem {
 
 export interface HomeBundle {
   settings: SiteSettings
+  header_highlights: HeaderHighlightItem[]
   posts: PostItem[]
   events: EventItem[]
   campaigns: CampaignItem[]
   media: MediaItem[]
+  faqs: FaqItem[]
+  zikr_count: number
 }

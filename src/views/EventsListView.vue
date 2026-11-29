@@ -6,6 +6,8 @@ import { PublicApi } from '../services/api'
 import type { EventItem } from '../types'
 import { eventCategoryLabel, formatNumberFa, formatToman, resolveMediaUrl } from '../utils/format'
 
+defineOptions({ name: 'EventsListView' })
+
 const events = ref<EventItem[]>([])
 const loading = ref(true)
 const category = ref('')

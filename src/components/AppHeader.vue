@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { LogOut, Menu, Moon, Sun, User, X } from 'lucide-vue-next'
+import { LogOut, Menu, Moon, Sparkles, Sun, User, X } from 'lucide-vue-next'
 import { appStore } from '../stores/appStore'
 import { resolveMediaUrl } from '../utils/format'
 
@@ -21,12 +21,14 @@ const visibleLinks = computed(() => {
   return [...links].filter((l) => l.visible).sort((a, b) => a.order - b.order)
 })
 
+const highlights = computed(() => appStore.settings?.resolved_header_highlights || [])
 const siteName = computed(() => appStore.settings?.site_name || 'ندای مسجد')
 const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
 </script>
 
 <template>
   <header class="site-header">
+    <!-- Top Announcement Strip -->
     <div
       v-if="!hideAnnouncement && appStore.settings?.theme?.announcement_enabled && appStore.settings?.theme?.announcement_text"
       class="announcement-bar"
@@ -41,7 +43,7 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
             rel="noopener"
             class="announcement-link"
           >
-            عضویت در ایتا ←
+            مشاهده ←
           </a>
           <button class="close-ann" aria-label="بستن اطلاعیه" @click="hideAnnouncement = true">
             <X :size="14" />
@@ -50,13 +52,10 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
       </div>
     </div>
 
+    <!-- Main Navbar (Clean emblem on top-right without redundant text) -->
     <div class="container nav-inner">
-      <RouterLink to="/" class="brand">
+      <RouterLink to="/" class="brand" :title="siteName">
         <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
-        <div>
-          <div class="brand-title">{{ siteName }}</div>
-          <div class="brand-sub">{{ appStore.settings?.contact?.eitaa_id || '@nedayemasjed' }}</div>
-        </div>
       </RouterLink>
 
       <nav class="desktop-nav">
@@ -103,6 +102,25 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
       </div>
     </div>
 
+    <!-- Important Events / News / Campaigns Pinned in Main Header -->
+    <div v-if="highlights.length" class="highlights-bar">
+      <div class="container highlights-inner">
+        <span class="hl-label"><Sparkles :size="13" /> برگزیده‌ها:</span>
+        <div class="hl-scroll">
+          <template v-for="hl in highlights" :key="hl.id">
+            <a v-if="hl.url.startsWith('http')" :href="hl.url" target="_blank" rel="noopener" class="hl-chip">
+              <span class="hl-badge">{{ hl.badge }}</span>
+              <span>{{ hl.title }}</span>
+            </a>
+            <RouterLink v-else :to="hl.url" class="hl-chip">
+              <span class="hl-badge">{{ hl.badge }}</span>
+              <span>{{ hl.title }}</span>
+            </RouterLink>
+          </template>
+        </div>
+      </div>
+    </div>
+
     <div v-if="mobileOpen" class="mobile-drawer">
       <div class="container mobile-links">
         <template v-for="item in visibleLinks" :key="item.id">
@@ -123,140 +141,69 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
   position: sticky;
   top: 0;
   z-index: 100;
-  background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+  background: color-mix(in srgb, var(--bg-card) 94%, transparent);
   border-bottom: 1px solid var(--border-color);
   backdrop-filter: blur(12px);
 }
 .announcement-bar {
   background: linear-gradient(90deg, var(--primary), #0b5a54);
   color: #fff;
-  font-size: 0.82rem;
+  font-size: 0.81rem;
+  padding: 5px 0;
+}
+.announcement-inner { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.announcement-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.announcement-link { font-weight: 700; color: var(--accent); }
+.close-ann {
+  background: rgba(255, 255, 255, 0.14); border: none; color: #fff;
+  width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; cursor: pointer;
+}
+.nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; }
+.brand { display: flex; align-items: center; }
+.brand-logo { width: 42px; height: 42px; border-radius: 11px; object-fit: cover; box-shadow: var(--shadow-sm); }
+.desktop-nav { display: flex; align-items: center; gap: 4px; }
+.nav-link {
+  padding: 7px 11px; border-radius: 9px; font-size: 0.88rem; font-weight: 600;
+  color: var(--text-muted); transition: all 0.15s; white-space: nowrap;
+}
+.nav-link:hover, .nav-active { color: var(--primary); background: var(--primary-soft); }
+.header-actions { display: flex; align-items: center; gap: 8px; }
+.icon-btn {
+  width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border-color);
+  background: transparent; color: var(--text-main); display: grid; place-items: center; cursor: pointer;
+}
+.icon-btn:hover { background: var(--bg-subtle); }
+.mobile-toggle { display: none; }
+
+.highlights-bar {
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-color);
   padding: 6px 0;
 }
-.announcement-inner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+.highlights-inner { display: flex; align-items: center; gap: 10px; overflow: hidden; }
+.hl-label {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem;
+  font-weight: 800; color: var(--primary); white-space: nowrap;
 }
-.announcement-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
+.hl-scroll { display: flex; align-items: center; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.hl-scroll::-webkit-scrollbar { display: none; }
+.hl-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  background: var(--bg-card); border: 1px solid var(--border-color); font-size: 0.79rem; font-weight: 600;
+  white-space: nowrap; transition: border-color 0.15s;
 }
-.announcement-link {
-  font-weight: 700;
-  color: var(--accent);
+.hl-chip:hover { border-color: var(--primary); color: var(--primary); }
+.hl-badge {
+  background: var(--accent-soft); color: #946506; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
 }
-.close-ann {
-  background: rgba(255, 255, 255, 0.14);
-  border: none;
-  color: #fff;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.nav-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 68px;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.brand-logo {
-  width: 42px;
-  height: 42px;
-  border-radius: 11px;
-  object-fit: cover;
-  box-shadow: var(--shadow-sm);
-}
-.brand-title {
-  font-weight: 800;
-  font-size: 1.05rem;
-  line-height: 1.2;
-}
-.brand-sub {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  direction: ltr;
-  text-align: right;
-}
-.desktop-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.nav-link {
-  padding: 7px 12px;
-  border-radius: 9px;
-  font-size: 0.89rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  transition: all 0.15s;
-}
-.nav-link:hover,
-.nav-active {
-  color: var(--primary);
-  background: var(--primary-soft);
-}
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: var(--text-main);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-.icon-btn:hover {
-  background: var(--bg-subtle);
-}
-.mobile-toggle {
-  display: none;
-}
-.mobile-drawer {
-  border-top: 1px solid var(--border-color);
-  padding: 12px 0;
-  background: var(--bg-card);
-}
-.mobile-links {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.mobile-link {
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-weight: 600;
-}
-.mobile-link:hover,
-.mobile-active {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-@media (max-width: 980px) {
-  .desktop-nav {
-    display: none;
-  }
-  .mobile-toggle {
-    display: grid;
-  }
+[data-theme='dark'] .hl-badge { color: var(--accent); }
+
+.mobile-drawer { border-top: 1px solid var(--border-color); padding: 12px 0; background: var(--bg-card); }
+.mobile-links { display: flex; flex-direction: column; gap: 6px; }
+.mobile-link { padding: 10px 12px; border-radius: 10px; font-weight: 600; }
+.mobile-link:hover, .mobile-active { background: var(--primary-soft); color: var(--primary); }
+@media (max-width: 1020px) {
+  .desktop-nav { display: none; }
+  .mobile-toggle { display: grid; }
 }
 </style>
