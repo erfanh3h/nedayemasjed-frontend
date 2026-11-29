@@ -1,4 +1,5 @@
 import type {
+  BasijProgramItem,
   CampaignItem,
   EventItem,
   EventRegistrationItem,
@@ -8,6 +9,7 @@ import type {
   MosqueFigureItem,
   PaymentItem,
   PostItem,
+  ProgramEnrollmentItem,
   PublicUser,
   QuranSurahDetail,
   QuranSurahMeta,
@@ -138,6 +140,27 @@ export class PublicApi {
     return this.request(`/api/public/youth${suffix}`)
   }
 
+  static getBasij(category?: string): Promise<{
+    config: { enabled: boolean; title: string; subtitle: string }
+    programs: BasijProgramItem[]
+    events: EventItem[]
+    campaigns: CampaignItem[]
+  }> {
+    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+    return this.request(`/api/public/basij${suffix}`)
+  }
+
+  static enrollProgram(
+    kind: 'youth' | 'basij',
+    programId: string,
+    body: { guest_name?: string; guest_mobile?: string; note?: string; opt_in_membership?: boolean },
+  ): Promise<{ enrollment: ProgramEnrollmentItem; already_enrolled: boolean }> {
+    return this.request(`/api/public/programs/${kind}/${programId}/enroll`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
   static getQuranSurahs(): Promise<{ items: QuranSurahMeta[] }> {
     return this.request('/api/public/quran/surahs')
   }
@@ -230,8 +253,19 @@ export class PublicApi {
     return this.request('/api/auth/me')
   }
 
-  static updateMe(body: { full_name?: string; email?: string }): Promise<{ user: PublicUser }> {
+  static updateMe(body: {
+    full_name?: string
+    email?: string
+    is_youth_member?: boolean
+    is_basij_member?: boolean
+    youth_track?: string
+    basij_unit?: string
+  }): Promise<{ user: PublicUser }> {
     return this.request('/api/auth/me', { method: 'PUT', body: JSON.stringify(body) })
+  }
+
+  static getMyEnrollments(): Promise<{ items: ProgramEnrollmentItem[] }> {
+    return this.request('/api/auth/me/enrollments')
   }
 
   static getMyRegistrations(): Promise<{ items: EventRegistrationItem[] }> {

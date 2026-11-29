@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Calendar, Clock, Sparkles, User, Users } from 'lucide-vue-next'
+import ProgramEnrollModal from '../components/ProgramEnrollModal.vue'
 import { PublicApi } from '../services/api'
 import type { EventItem, YouthProgramItem } from '../types'
 import { formatNumberFa, resolveMediaUrl } from '../utils/format'
@@ -13,6 +14,7 @@ const config = ref({ enabled: true, title: 'باشگاه فرهنگی و معر�
 const programs = ref<YouthProgramItem[]>([])
 const events = ref<EventItem[]>([])
 const selectedCategory = ref('')
+const activeProgram = ref<YouthProgramItem | null>(null)
 
 const categories = computed(() => Array.from(new Set(programs.value.map((p) => p.category))))
 const filteredPrograms = computed(() =>
@@ -43,7 +45,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="card" style="margin-block: 20px" v-if="categories.length">
+    <div v-if="categories.length" class="card" style="margin-block: 20px">
       <div class="filter-pills">
         <button class="pill-btn" :class="{ active: selectedCategory === '' }" @click="selectedCategory = ''">همه برنامه‌ها</button>
         <button
@@ -77,12 +79,12 @@ onMounted(async () => {
           <span v-if="p.schedule"><Clock :size="14" /> {{ p.schedule }}</span>
           <span v-if="p.mentor_name"><User :size="14" /> {{ p.mentor_name }}</span>
         </div>
-        <RouterLink v-if="!p.action_url.startsWith('http')" :to="p.action_url || '/events'" class="btn btn-primary btn-sm">
-          {{ p.action_label || 'مشاهده' }}
+        <RouterLink v-if="p.linked_event_slug" :to="`/events/${p.linked_event_slug}`" class="btn btn-primary btn-sm">
+          {{ p.action_label || 'مشاهده رویداد' }}
         </RouterLink>
-        <a v-else :href="p.action_url" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
-          {{ p.action_label || 'مشاهده' }}
-        </a>
+        <button v-else class="btn btn-primary btn-sm" @click="activeProgram = p">
+          {{ p.action_label || 'اعلام آمادگی / ثبت‌نام' }}
+        </button>
       </div>
     </div>
 
@@ -99,14 +101,19 @@ onMounted(async () => {
         </RouterLink>
       </div>
     </div>
+
+    <ProgramEnrollModal
+      v-if="activeProgram"
+      kind="youth"
+      :program-id="activeProgram.id"
+      :program-title="activeProgram.title"
+      @close="activeProgram = null"
+    />
   </div>
 </template>
 
 <style scoped>
-.youth-hero {
-  background: linear-gradient(135deg, var(--bg-card), var(--accent-soft));
-  padding: 30px;
-}
+.youth-hero { background: linear-gradient(135deg, var(--bg-card), var(--accent-soft)); padding: 30px; }
 .prog-card, .evt-mini { display: flex; flex-direction: column; gap: 10px; }
 .thumb { width: 100%; height: 155px; object-fit: cover; border-radius: 12px; }
 .prog-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.83rem; color: var(--text-muted); margin-top: auto; }

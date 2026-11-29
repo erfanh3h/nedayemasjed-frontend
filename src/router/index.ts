@@ -23,6 +23,7 @@ const router = createRouter({
     { path: '/media', name: 'media', component: () => import('../views/MediaGalleryView.vue') },
     { path: '/quran', name: 'quran', component: () => import('../views/QuranView.vue') },
     { path: '/youth', name: 'youth', component: () => import('../views/YouthView.vue') },
+    { path: '/basij', name: 'basij', component: () => import('../views/BasijView.vue') },
     { path: '/qa', name: 'qa', component: () => import('../views/QaView.vue') },
     { path: '/contact', name: 'contact', component: () => import('../views/ContactView.vue') },
     { path: '/track', name: 'track', component: () => import('../views/ContactView.vue') },

@@ -104,11 +104,11 @@ async function handleVerifyOtp() {
         </div>
         <template v-if="otpSent">
           <div v-if="sandboxCode" class="sandbox-hint">
-            کد آزمایشی (Sandbox): <strong dir="ltr">{{ sandboxCode }}</strong>
+            کد تایید آزمایشی (تا زمان اتصال پنل پیامک): <strong dir="ltr">{{ sandboxCode }}</strong>
           </div>
           <div class="field">
-            <label>کد ۶ رقمی تایید</label>
-            <input v-model="otpCode" class="input" dir="ltr" required placeholder="123456" />
+            <label>کد ۴ رقمی تایید</label>
+            <input v-model="otpCode" class="input" dir="ltr" required placeholder="1234" />
           </div>
           <div class="field">
             <label>نام و نام خانوادگی (اگر اولین بار است وارد می‌شوید)</label>

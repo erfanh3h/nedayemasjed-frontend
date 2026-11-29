@@ -107,6 +107,9 @@ export interface SiteSettings {
     youth_title: string
     youth_subtitle: string
     youth_age_range: string
+    basij_enabled: boolean
+    basij_title: string
+    basij_subtitle: string
   }
   navigation_links: NavLinkItem[]
   home_sections: HomeSectionItem[]
@@ -121,6 +124,10 @@ export interface PublicUser {
   mobile: string
   email?: string | null
   role: string
+  is_youth_member?: boolean
+  is_basij_member?: boolean
+  youth_track?: string | null
+  basij_unit?: string | null
   is_active: boolean
   created_at: string
 }
@@ -267,6 +274,34 @@ export interface YouthProgramItem {
   cover_image_url: string
   action_label: string
   action_url: string
+  linked_event_slug?: string
+}
+
+export interface BasijProgramItem {
+  id: string
+  title: string
+  category: string
+  description: string
+  schedule: string
+  coordinator_name: string
+  badge: string
+  cover_image_url: string
+  action_label: string
+  action_url: string
+  linked_event_slug?: string
+}
+
+export interface ProgramEnrollmentItem {
+  id: string
+  tracking_code: string
+  kind: 'youth' | 'basij'
+  program_id: string
+  program_title: string
+  actor_type: 'user' | 'guest'
+  full_name: string
+  mobile: string
+  note: string
+  created_at: string
 }
 
 export interface HadithItem {

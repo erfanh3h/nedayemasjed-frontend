@@ -40,6 +40,7 @@ import { appStore } from '../stores/appStore'
           <RouterLink to="/donations">نذورات و کمک‌های مردمی</RouterLink>
           <RouterLink to="/quran">قرآن و ادعیه</RouterLink>
           <RouterLink to="/youth">باشگاه نوجوانان</RouterLink>
+          <RouterLink to="/basij">پایگاه بسیج مسجد</RouterLink>
           <RouterLink to="/media">آرشیو رسانه</RouterLink>
           <RouterLink to="/qa">پرسش و پاسخ شرعی</RouterLink>
           <RouterLink to="/contact">پیگیری کد و ارسال درخواست</RouterLink>

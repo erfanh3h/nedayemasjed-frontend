@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { LogOut, Menu, Moon, Sparkles, Sun, User, Users, X } from 'lucide-vue-next'
+import { LogOut, Menu, Moon, Shield, Sparkles, Sun, User, Users, X } from 'lucide-vue-next'
 import { appStore } from '../stores/appStore'
 import { resolveMediaUrl } from '../utils/format'
 
@@ -25,6 +25,7 @@ const highlights = computed(() => appStore.settings?.resolved_header_highlights 
 const siteName = computed(() => appStore.settings?.site_name || 'ندای مسجد')
 const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
 const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !== false)
+const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !== false)
 </script>
 
 <template>
@@ -52,6 +53,11 @@ const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !
         <RouterLink v-if="youthEnabled" to="/youth" class="youth-pill" active-class="youth-active">
           <Users :size="15" />
           <span>نوجوانان</span>
+        </RouterLink>
+
+        <RouterLink v-if="basijEnabled" to="/basij" class="basij-pill" active-class="basij-active">
+          <Shield :size="15" />
+          <span>بسیج</span>
         </RouterLink>
       </div>
 
@@ -123,6 +129,9 @@ const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !
         <RouterLink v-if="youthEnabled" to="/youth" class="mobile-link" active-class="mobile-active">
           بخش ویژه نوجوانان
         </RouterLink>
+        <RouterLink v-if="basijEnabled" to="/basij" class="mobile-link" active-class="mobile-active">
+          پایگاه مقاومت بسیج
+        </RouterLink>
         <template v-for="item in visibleLinks" :key="item.id">
           <RouterLink v-if="!item.path.startsWith('http')" :to="item.path" class="mobile-link" active-class="mobile-active">
             {{ item.label }}
@@ -170,6 +179,16 @@ const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !
 [data-theme='dark'] .youth-pill { color: var(--accent); }
 .youth-pill:hover, .youth-active {
   background: var(--accent); color: #141108;
+}
+.basij-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px;
+  background: var(--primary-soft); color: var(--primary);
+  border: 1px solid rgba(15, 118, 110, 0.35);
+  font-size: 0.84rem; font-weight: 800; transition: all 0.15s; white-space: nowrap;
+}
+.basij-pill:hover, .basij-active {
+  background: var(--primary); color: #ffffff;
 }
 .desktop-nav { display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: none; }
 .desktop-nav::-webkit-scrollbar { display: none; }

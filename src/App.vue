@@ -15,7 +15,7 @@ onMounted(() => {
     <AppHeader />
     <main class="app-main">
       <RouterView v-slot="{ Component }">
-        <KeepAlive :include="['HomeView', 'NewsListView', 'EventsListView', 'DonationsView', 'MediaGalleryView', 'QaView', 'QuranView', 'YouthView']">
+        <KeepAlive :include="['HomeView', 'NewsListView', 'EventsListView', 'DonationsView', 'MediaGalleryView', 'QaView', 'QuranView', 'YouthView', 'BasijView']">
           <component :is="Component" />
         </KeepAlive>
       </RouterView>
