@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Calendar, Clock, HeartHandshake, Lock, Newspaper, Play, Send, Users } from 'lucide-vue-next'
+import {
+  ArrowLeft,
+  Calendar,
+  Clock,
+  HeartHandshake,
+  Lock,
+  Newspaper,
+  Play,
+  Search,
+  Send,
+  Sparkles,
+  Users,
+} from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import type { HomeBundle } from '../types'
 import {
@@ -21,6 +33,11 @@ const orderedSections = computed(() => {
   return [...list].filter((s) => s.enabled).sort((a, b) => a.order - b.order)
 })
 
+function campaignPct(collected: number, goal: number): number {
+  if (!goal || goal <= 0) return 100
+  return Math.min(100, Math.round((collected / goal) * 100))
+}
+
 onMounted(async () => {
   try {
     bundle.value = await PublicApi.getHome()
@@ -32,7 +49,12 @@ onMounted(async () => {
 
 <template>
   <div v-if="loading" class="container section">
-    <div class="card">در حال بارگذاری اطلاعات پایگاه ندای مسجد...</div>
+    <div class="skeleton" style="height: 280px; margin-bottom: 24px" />
+    <div class="grid grid-3">
+      <div class="skeleton" style="height: 180px" />
+      <div class="skeleton" style="height: 180px" />
+      <div class="skeleton" style="height: 180px" />
+    </div>
   </div>
 
   <div v-else-if="bundle" class="home-wrap">
@@ -41,34 +63,63 @@ onMounted(async () => {
       <section v-if="sec.type === 'hero'" class="hero-section">
         <div class="container hero-card">
           <div class="hero-content">
-            <span class="badge badge-accent">{{ bundle.settings.contact.eitaa_id }}</span>
+            <div class="hero-eyebrow">
+              <Sparkles :size="14" />
+              <span>پایگاه رسمی ندای مسجد</span>
+              <span class="eitaa-chip" dir="ltr">{{ bundle.settings.contact.eitaa_id }}</span>
+            </div>
             <h1 class="hero-title">{{ bundle.settings.theme.hero_title || bundle.settings.site_name }}</h1>
             <p class="hero-subtitle">{{ bundle.settings.theme.hero_subtitle || bundle.settings.site_subtitle }}</p>
             <div class="hero-actions">
               <RouterLink :to="bundle.settings.theme.hero_cta_link || '/events'" class="btn btn-primary">
                 {{ bundle.settings.theme.hero_cta_text || 'مشاهده رویدادها' }}
+                <ArrowLeft :size="16" />
               </RouterLink>
               <RouterLink :to="bundle.settings.theme.secondary_cta_link || '/donations'" class="btn btn-accent">
-                <HeartHandshake :size="18" />
+                <HeartHandshake :size="17" />
                 {{ bundle.settings.theme.secondary_cta_text || 'حمایت و نذورات' }}
+              </RouterLink>
+              <RouterLink to="/track" class="btn btn-outline">
+                <Search :size="16" />
+                پیگیری کد
               </RouterLink>
             </div>
           </div>
+
           <div v-if="bundle.settings.theme.hero_image_url" class="hero-media">
             <img :src="resolveMediaUrl(bundle.settings.theme.hero_image_url)" alt="ندای مسجد" />
+          </div>
+          <div v-else class="hero-spotlight">
+            <img src="/logo.jpg" alt="ندای مسجد" class="spotlight-emblem" />
+            <div class="spotlight-stats">
+              <div class="stat-pill">
+                <strong>{{ formatNumberFa(bundle.events.length) }}</strong>
+                <span>رویداد فعال</span>
+              </div>
+              <div class="stat-pill">
+                <strong>{{ formatNumberFa(bundle.campaigns.length) }}</strong>
+                <span>پویش نذورات</span>
+              </div>
+              <div class="stat-pill">
+                <strong>{{ formatNumberFa(bundle.posts.length) }}</strong>
+                <span>خبر و اطلاعیه</span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- 2. PRAYER TIMES -->
-      <section v-else-if="sec.type === 'prayer_times'" class="container section">
+      <section v-else-if="sec.type === 'prayer_times'" class="container section-tight">
         <div class="card prayer-card">
           <div class="prayer-head">
             <div class="prayer-title-row">
-              <Clock :size="20" />
-              <h3>{{ sec.title || 'اوقات شرعی امروز' }} — افق {{ bundle.settings.prayer_times.city }}</h3>
+              <div class="icon-circle"><Clock :size="18" /></div>
+              <div>
+                <h3>{{ sec.title || 'اوقات شرعی امروز' }} — افق {{ bundle.settings.prayer_times.city }}</h3>
+                <span class="muted small">{{ bundle.settings.prayer_times.note }}</span>
+              </div>
             </div>
-            <span class="muted">{{ bundle.settings.prayer_times.note }}</span>
           </div>
           <div class="prayer-grid">
             <div class="prayer-pill"><span>اذان صبح</span><strong>{{ bundle.settings.prayer_times.fajr }}</strong></div>
@@ -88,29 +139,26 @@ onMounted(async () => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/donations" class="btn btn-outline">مشاهده همه پویش‌ها ←</RouterLink>
+          <RouterLink to="/donations" class="btn btn-outline btn-sm">همه پویش‌ها ←</RouterLink>
         </div>
 
         <div class="grid grid-3">
-          <div v-for="camp in bundle.campaigns.slice(0, sec.limit || 3)" :key="camp.id" class="card camp-card">
-            <span class="badge">{{ camp.category }}</span>
+          <div v-for="camp in bundle.campaigns.slice(0, sec.limit || 3)" :key="camp.id" class="card card-interactive camp-card">
+            <div class="card-top-badges">
+              <span class="badge">{{ camp.category }}</span>
+              <span class="badge badge-accent">{{ campaignPct(camp.collected_amount_toman, camp.goal_amount_toman) }}٪ تکمیل</span>
+            </div>
             <h3>{{ camp.title }}</h3>
             <p class="muted">{{ camp.description }}</p>
             <div class="progress-wrap">
               <div class="progress-track">
                 <div
                   class="progress-fill"
-                  :style="{
-                    width: `${
-                      camp.goal_amount_toman > 0
-                        ? Math.min(100, (camp.collected_amount_toman / camp.goal_amount_toman) * 100)
-                        : 100
-                    }%`,
-                  }"
+                  :style="{ width: `${campaignPct(camp.collected_amount_toman, camp.goal_amount_toman)}%` }"
                 />
               </div>
               <div class="progress-meta">
-                <span>جمع‌آوری‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
+                <span>جمع‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
                 <span v-if="camp.goal_amount_toman > 0">هدف: {{ formatToman(camp.goal_amount_toman) }}</span>
               </div>
             </div>
@@ -129,7 +177,7 @@ onMounted(async () => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/events" class="btn btn-outline">همه رویدادها ←</RouterLink>
+          <RouterLink to="/events" class="btn btn-outline btn-sm">همه رویدادها ←</RouterLink>
         </div>
 
         <div class="grid grid-2">
@@ -137,20 +185,24 @@ onMounted(async () => {
             v-for="evt in bundle.events.slice(0, sec.limit || 4)"
             :key="evt.id"
             :to="`/events/${evt.slug}`"
-            class="card event-card"
+            class="card card-interactive event-card"
           >
             <div class="card-top-badges">
               <span class="badge">{{ eventCategoryLabel(evt.category) }}</span>
-              <span v-if="evt.requires_auth" class="badge badge-accent">
-                <Lock :size="12" /> ویژه اعضا
-              </span>
-              <span v-else class="badge">مهمان و عضو</span>
+              <span v-if="evt.requires_auth" class="badge badge-accent"><Lock :size="12" /> ویژه اعضا</span>
+              <span v-else class="badge badge-success">مهمان و عضو</span>
+              <span v-if="evt.is_paid && evt.price_toman > 0" class="badge badge-neutral">{{ formatToman(evt.price_toman) }}</span>
             </div>
             <h3>{{ evt.title }}</h3>
             <p class="muted">{{ evt.summary }}</p>
             <div class="meta-row">
               <span><Calendar :size="15" /> {{ evt.start_at }}</span>
-              <span><Users :size="15" /> {{ formatNumberFa(evt.registered_count) }} ثبت‌نام</span>
+              <span>
+                <Users :size="15" />
+                {{ formatNumberFa(evt.registered_count) }}
+                <template v-if="evt.capacity > 0">از {{ formatNumberFa(evt.capacity) }} نفر</template>
+                <template v-else>ثبت‌نام</template>
+              </span>
             </div>
           </RouterLink>
         </div>
@@ -163,7 +215,7 @@ onMounted(async () => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/news" class="btn btn-outline">آرشیو اخبار ←</RouterLink>
+          <RouterLink to="/news" class="btn btn-outline btn-sm">آرشیو اخبار ←</RouterLink>
         </div>
 
         <div class="grid grid-3">
@@ -171,7 +223,7 @@ onMounted(async () => {
             v-for="post in bundle.posts.slice(0, sec.limit || 6)"
             :key="post.id"
             :to="`/news/${post.slug}`"
-            class="card post-card"
+            class="card card-interactive post-card"
           >
             <img
               v-if="post.cover_image_url"
@@ -179,9 +231,13 @@ onMounted(async () => {
               :alt="post.title"
               class="post-thumb"
             />
+            <div v-else class="post-placeholder">
+              <Newspaper :size="26" />
+              <span>{{ postCategoryLabel(post.category) }}</span>
+            </div>
             <div class="card-top-badges">
-              <span class="badge"><Newspaper :size="12" /> {{ postCategoryLabel(post.category) }}</span>
-              <span v-if="post.is_pinned" class="badge badge-accent">سنجاق‌شده</span>
+              <span class="badge">{{ postCategoryLabel(post.category) }}</span>
+              <span v-if="post.is_pinned" class="badge badge-accent">ویژه</span>
             </div>
             <h3>{{ post.title }}</h3>
             <p class="muted">{{ post.summary }}</p>
@@ -197,17 +253,17 @@ onMounted(async () => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/media" class="btn btn-outline">گالری کامل رسانه ←</RouterLink>
+          <RouterLink to="/media" class="btn btn-outline btn-sm">گالری کامل رسانه ←</RouterLink>
         </div>
 
         <div class="grid grid-3">
-          <div v-for="m in bundle.media.slice(0, sec.limit || 4)" :key="m.id" class="card">
+          <div v-for="m in bundle.media.slice(0, sec.limit || 4)" :key="m.id" class="card card-interactive">
             <img v-if="m.media_type === 'image'" :src="resolveMediaUrl(m.url)" :alt="m.title" class="post-thumb" />
             <div v-else class="media-icon-box">
               <Play :size="28" />
               <span>{{ m.media_type }}</span>
             </div>
-            <h4>{{ m.title }}</h4>
+            <h4 style="margin: 10px 0 6px">{{ m.title }}</h4>
             <audio v-if="m.media_type === 'audio'" controls :src="resolveMediaUrl(m.url)" style="width: 100%" />
           </div>
         </div>
@@ -226,8 +282,8 @@ onMounted(async () => {
             rel="noopener"
             class="btn btn-accent"
           >
-            <Send :size="18" />
-            عضویت در کانال ایتا {{ bundle.settings.contact.eitaa_id }}
+            <Send :size="17" />
+            عضویت در کانال {{ bundle.settings.contact.eitaa_id }}
           </a>
         </div>
       </section>
@@ -236,53 +292,110 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.hero-section { padding: 28px 0 12px; }
+.hero-section { padding: 26px 0 12px; }
+.section-tight { padding-block: 16px; }
 .hero-card {
-  background: linear-gradient(135deg, var(--bg-card), var(--primary-soft));
+  background: linear-gradient(135deg, var(--bg-card) 0%, var(--primary-soft) 100%);
   border: 1px solid var(--border-color);
-  border-radius: 22px;
+  border-radius: 24px;
   padding: 36px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: 1.35fr 0.9fr;
   gap: 28px;
   align-items: center;
+  box-shadow: var(--shadow-sm);
 }
-.hero-title { font-size: clamp(1.6rem, 3vw, 2.3rem); margin: 12px 0; line-height: 1.35; }
-.hero-subtitle { color: var(--text-muted); margin: 0 0 22px; font-size: 1rem; }
-.hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
-.hero-media img { width: 100%; border-radius: 16px; max-height: 320px; object-fit: cover; }
+@media (max-width: 860px) {
+  .hero-card { grid-template-columns: 1fr; padding: 24px; }
+}
+.hero-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;
+  border-radius: 999px; background: var(--accent-soft); color: #946506; font-size: 0.8rem; font-weight: 700;
+}
+[data-theme='dark'] .hero-eyebrow { color: var(--accent); }
+.eitaa-chip { opacity: 0.85; font-family: monospace; }
+.hero-title { font-size: clamp(1.65rem, 3vw, 2.35rem); margin: 14px 0 10px; line-height: 1.35; }
+.hero-subtitle { color: var(--text-muted); margin: 0 0 22px; font-size: 0.98rem; max-width: 58ch; }
+.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.hero-media img { width: 100%; border-radius: 18px; max-height: 310px; object-fit: cover; }
 
-.prayer-card { display: flex; flex-direction: column; gap: 16px; }
-.prayer-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-.prayer-title-row { display: flex; align-items: center; gap: 8px; }
-.prayer-title-row h3 { margin: 0; }
+.hero-spotlight {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  box-shadow: var(--shadow-sm);
+}
+.spotlight-emblem {
+  width: 148px;
+  height: 148px;
+  border-radius: 24px;
+  object-fit: cover;
+  box-shadow: var(--shadow-md);
+}
+.spotlight-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+.stat-pill {
+  background: var(--bg-subtle);
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.stat-pill strong { font-size: 1.15rem; color: var(--primary); }
+.stat-pill span { font-size: 0.76rem; color: var(--text-muted); }
+
+.prayer-card { display: flex; flex-direction: column; gap: 14px; }
+.prayer-title-row { display: flex; align-items: center; gap: 12px; }
+.prayer-title-row h3 { margin: 0; font-size: 1.05rem; }
+.icon-circle {
+  width: 38px; height: 38px; border-radius: 11px; background: var(--primary-soft);
+  color: var(--primary); display: grid; place-items: center; flex-shrink: 0;
+}
 .prayer-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
   gap: 10px;
 }
 .prayer-pill {
   background: var(--bg-subtle);
   border-radius: 12px;
-  padding: 12px;
+  padding: 11px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
-.prayer-pill span { font-size: 0.82rem; color: var(--text-muted); }
-.prayer-pill strong { font-size: 1.15rem; color: var(--primary); }
+.prayer-pill span { font-size: 0.8rem; color: var(--text-muted); }
+.prayer-pill strong { font-size: 1.12rem; color: var(--primary); }
 
 .camp-card, .event-card, .post-card { display: flex; flex-direction: column; gap: 10px; }
-.camp-card h3, .event-card h3, .post-card h3 { margin: 4px 0 0; font-size: 1.08rem; }
-.progress-wrap { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.camp-card h3, .event-card h3, .post-card h3 { margin: 2px 0 0; font-size: 1.06rem; }
+.progress-wrap { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
 .progress-meta { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted); flex-wrap: wrap; gap: 6px; }
-.card-top-badges { display: flex; gap: 8px; flex-wrap: wrap; }
-.meta-row { display: flex; gap: 16px; font-size: 0.85rem; color: var(--text-muted); margin-top: auto; flex-wrap: wrap; }
+.card-top-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.meta-row { display: flex; gap: 16px; font-size: 0.84rem; color: var(--text-muted); margin-top: auto; flex-wrap: wrap; }
 .meta-row span { display: inline-flex; align-items: center; gap: 5px; }
-.post-thumb { width: 100%; height: 170px; object-fit: cover; border-radius: 12px; }
-.date-text { font-size: 0.8rem; color: var(--text-muted); margin-top: auto; }
+.post-thumb { width: 100%; height: 165px; object-fit: cover; border-radius: 12px; }
+.post-placeholder {
+  height: 110px; border-radius: 12px;
+  background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft));
+  color: var(--primary); display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-weight: 700; font-size: 0.9rem;
+}
+.date-text { font-size: 0.79rem; color: var(--text-muted); margin-top: auto; }
 .muted { color: var(--text-muted); font-size: 0.9rem; margin: 0; }
+.small { font-size: 0.8rem; }
 .media-icon-box {
   height: 120px; border-radius: 12px; background: var(--bg-subtle);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -291,5 +404,5 @@ onMounted(async () => {
   display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap;
   background: linear-gradient(120deg, var(--primary-soft), var(--accent-soft));
 }
-.eitaa-banner h2 { margin: 0 0 6px; font-size: 1.3rem; }
+.eitaa-banner h2 { margin: 0 0 4px; font-size: 1.25rem; }
 </style>

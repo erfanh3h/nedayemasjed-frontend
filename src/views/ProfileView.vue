@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { Copy } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type { EventRegistrationItem, PaymentItem } from '../types'
@@ -12,6 +13,11 @@ const email = ref('')
 const registrations = ref<EventRegistrationItem[]>([])
 const payments = ref<PaymentItem[]>([])
 const saving = ref(false)
+
+function copyCode(code: string) {
+  navigator.clipboard.writeText(code)
+  appStore.toast('کد پیگیری کپی شد.', 'info')
+}
 
 onMounted(async () => {
   if (!appStore.user) {
@@ -41,7 +47,12 @@ async function saveProfile() {
 
 <template>
   <div class="container section" v-if="appStore.user">
-    <h1 class="section-title" style="margin-bottom: 20px">پروفایل کاربری و سوابق</h1>
+    <div class="section-header">
+      <div>
+        <h1 class="section-title">پروفایل کاربری و سوابق</h1>
+        <p class="section-subtitle">مدیریت مشخصات و مشاهده وضعیت ثبت‌نام‌ها و نذورات</p>
+      </div>
+    </div>
 
     <div class="grid grid-2">
       <div class="card">
@@ -59,7 +70,9 @@ async function saveProfile() {
             <label>ایمیل (اختیاری)</label>
             <input v-model="email" class="input" dir="ltr" />
           </div>
-          <button type="submit" class="btn btn-primary" :disabled="saving">ذخیره تغییرات</button>
+          <button type="submit" class="btn btn-primary" :disabled="saving">
+            {{ saving ? 'در حال ذخیره...' : 'ذخیره تغییرات' }}
+          </button>
         </form>
       </div>
 
@@ -70,9 +83,17 @@ async function saveProfile() {
           <div v-for="r in registrations" :key="r.id" class="list-row">
             <div>
               <strong>{{ r.event_title }}</strong>
-              <div class="muted small">کد پیگیری: <span dir="ltr">{{ r.tracking_code }}</span></div>
+              <div class="muted small" style="display: flex; align-items: center; gap: 6px; margin-top: 3px">
+                <span>کد:</span>
+                <span dir="ltr">{{ r.tracking_code }}</span>
+                <button class="btn btn-ghost btn-sm" style="padding: 2px 6px" @click="copyCode(r.tracking_code)">
+                  <Copy :size="12" />
+                </button>
+              </div>
             </div>
-            <span class="badge">{{ r.status }}</span>
+            <span class="badge" :class="r.status === 'confirmed' || r.status === 'checked_in' ? 'badge-success' : ''">
+              {{ r.status }}
+            </span>
           </div>
         </div>
       </div>
@@ -89,7 +110,9 @@ async function saveProfile() {
           </div>
           <div style="display: flex; align-items: center; gap: 10px">
             <strong>{{ formatToman(p.amount_toman) }}</strong>
-            <span class="badge">{{ p.status }}</span>
+            <span class="badge" :class="p.status === 'paid' ? 'badge-success' : p.status === 'failed' ? 'badge-danger' : ''">
+              {{ p.status }}
+            </span>
           </div>
         </div>
       </div>
@@ -99,9 +122,9 @@ async function saveProfile() {
 
 <style scoped>
 .form-stack { display: flex; flex-direction: column; gap: 12px; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .list-stack { display: flex; flex-direction: column; gap: 10px; }
 .list-row { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--border-color); gap: 12px; }
 .muted { color: var(--text-muted); }
-.small { font-size: 0.82rem; }
+.small { font-size: 0.81rem; }
 </style>

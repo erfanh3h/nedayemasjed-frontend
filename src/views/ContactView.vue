@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Search, Send } from 'lucide-vue-next'
+import { Copy, Search, Send } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
+import { formatJalaliDate, formatToman } from '../utils/format'
 
 const type = ref<'contact' | 'prayer' | 'volunteer' | 'suggestion'>('contact')
 const subject = ref('')
@@ -12,9 +13,21 @@ const guestMobile = ref('')
 const submitting = ref(false)
 const createdCode = ref('')
 
+const types = [
+  { key: 'contact', label: 'تماس با مدیریت' },
+  { key: 'prayer', label: 'التماس دعا' },
+  { key: 'volunteer', label: 'اعلام خادمی' },
+  { key: 'suggestion', label: 'پیشنهاد / انتقاد' },
+] as const
+
 const trackInput = ref('')
 const trackLoading = ref(false)
 const trackResult = ref<Record<string, unknown> | null>(null)
+
+function copyText(text: string) {
+  navigator.clipboard.writeText(text)
+  appStore.toast('کد پیگیری کپی شد.', 'info')
+}
 
 async function submitForm() {
   submitting.value = true
@@ -53,34 +66,48 @@ async function lookupTracking() {
 
 <template>
   <div class="container section">
+    <div class="section-header">
+      <div>
+        <h1 class="section-title">ارتباط با مسجد و استعلام کد پیگیری</h1>
+        <p class="section-subtitle">کاربران عضو و مهمان (با نام و موبایل) می‌توانند پیام ارسال یا ثبت‌نام و پرداخت خود را پیگیری کنند</p>
+      </div>
+    </div>
+
     <div class="grid grid-2">
       <div class="card">
-        <h2 style="margin-top: 0">ارسال پیام، التماس دعا یا درخواست همکاری</h2>
-        <p class="muted">کاربران عضو و مهمان (با نام و موبایل) می‌توانند درخواست خود را ثبت کنند.</p>
+        <h2 style="margin-top: 0; font-size: 1.2rem">ارسال پیام، التماس دعا یا درخواست همکاری</h2>
+
+        <div class="filter-pills" style="margin-bottom: 14px">
+          <button
+            v-for="t in types"
+            :key="t.key"
+            type="button"
+            class="pill-btn"
+            :class="{ active: type === t.key }"
+            @click="type = t.key"
+          >
+            {{ t.label }}
+          </button>
+        </div>
 
         <div v-if="createdCode" class="success-pill">
-          پیام شما ثبت شد. کد پیگیری: <strong dir="ltr">{{ createdCode }}</strong>
+          <span>پیام شما ثبت شد. کد پیگیری: <strong dir="ltr">{{ createdCode }}</strong></span>
+          <button type="button" class="btn btn-outline btn-sm" @click="copyText(createdCode)">
+            <Copy :size="13" /> کپی
+          </button>
         </div>
 
         <form class="form-stack" @submit.prevent="submitForm">
-          <div class="field">
-            <label>نوع درخواست</label>
-            <select v-model="type" class="select">
-              <option value="contact">تماس با مدیریت مسجد</option>
-              <option value="prayer">التماس دعا و نذر معنوی</option>
-              <option value="volunteer">اعلام آمادگی همکاری و خادمی</option>
-              <option value="suggestion">پیشنهاد و انتقاد</option>
-            </select>
-          </div>
-
           <template v-if="!appStore.user">
-            <div class="field">
-              <label>نام و نام خانوادگی (مهمان) *</label>
-              <input v-model="guestName" class="input" required placeholder="نام شما" />
-            </div>
-            <div class="field">
-              <label>شماره موبایل (مهمان) *</label>
-              <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
+            <div class="grid-inputs">
+              <div class="field">
+                <label>نام و نام خانوادگی (مهمان) *</label>
+                <input v-model="guestName" class="input" required placeholder="نام شما" />
+              </div>
+              <div class="field">
+                <label>شماره موبایل (مهمان) *</label>
+                <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
+              </div>
             </div>
           </template>
 
@@ -102,8 +129,8 @@ async function lookupTracking() {
       </div>
 
       <div class="card">
-        <h2 style="margin-top: 0">استعلام وضعیت کد پیگیری</h2>
-        <p class="muted">کد پیگیری ثبت‌نام رویداد (NDY-EV-...) یا پرداخت نذورات (NDY-PAY-...) را وارد کنید.</p>
+        <h2 style="margin-top: 0; font-size: 1.2rem">استعلام وضعیت کد پیگیری</h2>
+        <p class="muted">کد پیگیری ثبت‌نام رویداد (<code>NDY-EV-...</code>) یا پرداخت نذورات (<code>NDY-PAY-...</code>) را وارد کنید.</p>
 
         <div class="track-row">
           <input v-model="trackInput" class="input" dir="ltr" placeholder="NDY-PAY-XXXXXXXX" @keyup.enter="lookupTracking" />
@@ -113,11 +140,13 @@ async function lookupTracking() {
         </div>
 
         <div v-if="trackResult" class="result-box">
-          <div><strong>نوع:</strong> {{ trackResult.kind === 'payment' ? 'تراکنش پرداخت' : 'ثبت‌نام رویداد' }}</div>
-          <div><strong>عنوان:</strong> {{ trackResult.title }}</div>
-          <div><strong>نام:</strong> {{ trackResult.full_name }} ({{ trackResult.actor_type === 'user' ? 'عضو' : 'مهمان' }})</div>
-          <div><strong>وضعیت:</strong> <span class="badge">{{ trackResult.status }}</span></div>
-          <div v-if="trackResult.ref_id"><strong>کد ارجاع:</strong> <span dir="ltr">{{ trackResult.ref_id }}</span></div>
+          <div class="res-row"><span>نوع درخواست:</span><strong>{{ trackResult.kind === 'payment' ? 'تراکنش پرداخت' : 'ثبت‌نام رویداد' }}</strong></div>
+          <div class="res-row"><span>عنوان:</span><strong>{{ trackResult.title }}</strong></div>
+          <div v-if="trackResult.amount_toman" class="res-row"><span>مبلغ:</span><strong>{{ formatToman(Number(trackResult.amount_toman)) }}</strong></div>
+          <div class="res-row"><span>نام:</span><strong>{{ trackResult.full_name }} ({{ trackResult.actor_type === 'user' ? 'عضو' : 'مهمان' }})</strong></div>
+          <div class="res-row"><span>وضعیت:</span><span class="badge badge-success">{{ trackResult.status }}</span></div>
+          <div v-if="trackResult.ref_id" class="res-row"><span>کد ارجاع بانکی:</span><strong dir="ltr">{{ trackResult.ref_id }}</strong></div>
+          <div v-if="trackResult.created_at" class="res-row"><span>تاریخ:</span><span>{{ formatJalaliDate(String(trackResult.created_at)) }}</span></div>
         </div>
       </div>
     </div>
@@ -125,13 +154,19 @@ async function lookupTracking() {
 </template>
 
 <style scoped>
-.form-stack { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.grid-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 600px) { .grid-inputs { grid-template-columns: 1fr; } }
+.form-stack { display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .muted { color: var(--text-muted); font-size: 0.9rem; }
-.success-pill { padding: 12px; border-radius: 10px; background: rgba(16, 185, 129, 0.14); color: #047857; margin-bottom: 12px; }
+.success-pill {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  padding: 12px; border-radius: 10px; background: var(--success-soft); color: var(--success); margin-bottom: 12px;
+}
 .track-row { display: flex; gap: 10px; margin-top: 14px; }
 .result-box {
-  margin-top: 18px; padding: 16px; border-radius: 12px; background: var(--bg-subtle);
-  display: flex; flex-direction: column; gap: 8px;
+  margin-top: 18px; padding: 16px; border-radius: 14px; background: var(--bg-subtle);
+  display: flex; flex-direction: column; gap: 10px;
 }
+.res-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 0.9rem; }
 </style>

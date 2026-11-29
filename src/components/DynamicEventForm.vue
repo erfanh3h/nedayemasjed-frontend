@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { CheckCircle2, Lock, UserCheck } from 'lucide-vue-next'
+import { CheckCircle2, Copy, Lock, UserCheck, UserPlus } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type { EventItem, EventRegistrationItem } from '../types'
@@ -22,6 +22,11 @@ const note = ref('')
 const answers = reactive<Record<string, unknown>>({})
 const submitting = ref(false)
 const resultReg = ref<EventRegistrationItem | null>(null)
+
+function copyCode(code: string) {
+  navigator.clipboard.writeText(code)
+  appStore.toast('کد پیگیری کپی شد.', 'info')
+}
 
 async function handleSubmit() {
   submitting.value = true
@@ -59,15 +64,21 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <div class="card">
+  <div class="card sticky-card">
     <h3 class="form-title">{{ event.action_label || 'ثبت‌نام در رویداد' }}</h3>
 
     <div v-if="resultReg" class="success-box">
       <CheckCircle2 :size="28" />
-      <div>
-        <strong>ثبت‌نام شما ثبت شد</strong>
-        <p>کد پیگیری: <span class="code-pill">{{ resultReg.tracking_code }}</span></p>
-        <p class="muted">این کد را جهت پیگیری نزد خود نگه دارید.</p>
+      <div style="flex: 1">
+        <strong>ثبت‌نام شما با موفقیت ثبت شد</strong>
+        <div class="code-row">
+          <span>کد پیگیری:</span>
+          <span class="code-pill">{{ resultReg.tracking_code }}</span>
+          <button type="button" class="btn btn-outline btn-sm" @click="copyCode(resultReg.tracking_code)">
+            <Copy :size="13" /> کپی
+          </button>
+        </div>
+        <p class="muted">می‌توانید از بخش استعلام وضعیت، نتیجه ثبت‌نام را پیگیری کنید.</p>
       </div>
     </div>
 
@@ -76,10 +87,11 @@ async function handleSubmit() {
     </div>
 
     <div v-else-if="event.requires_auth && !appStore.user" class="auth-gate">
-      <Lock :size="24" />
-      <p>این رویداد ویژه کاربران عضو است. برای انجام این عملیات لطفاً وارد حساب خود شوید.</p>
+      <div class="gate-icon"><Lock :size="24" /></div>
+      <strong>ویژه کاربران عضو</strong>
+      <p class="muted">برای ثبت‌نام در این رویداد ابتدا با شماره موبایل خود وارد شوید.</p>
       <button class="btn btn-primary" @click="router.push(`/auth?redirect=/events/${event.slug}`)">
-        ورود / ثبت‌نام سریع با موبایل
+        ورود / عضویت سریع با موبایل
       </button>
     </div>
 
@@ -91,15 +103,18 @@ async function handleSubmit() {
 
       <template v-else>
         <div class="guest-notice">
-          می‌توانید بدون ساخت حساب کاربری (به عنوان مهمان) با وارد کردن نام و شماره موبایل ثبت‌نام کنید، یا
-          <RouterLink :to="`/auth?redirect=/events/${event.slug}`" class="inline-link">وارد شوید</RouterLink>.
+          <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 4px">
+            <UserPlus :size="16" /> ثبت‌نام سریع مهمان (بدون نیاز به حساب)
+          </div>
+          <span>فقط نام و شماره موبایل خود را وارد کنید، یا </span>
+          <RouterLink :to="`/auth?redirect=/events/${event.slug}`" class="inline-link">وارد حساب شوید</RouterLink>.
         </div>
         <div class="field-group">
-          <label>نام و نام خانوادگی (الزامی) *</label>
+          <label>نام و نام خانوادگی *</label>
           <input v-model="guestName" class="input" required placeholder="مثلاً علی رضایی" />
         </div>
         <div class="field-group">
-          <label>شماره موبایل (الزامی) *</label>
+          <label>شماره موبایل *</label>
           <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
         </div>
       </template>
@@ -138,8 +153,8 @@ async function handleSubmit() {
       </div>
 
       <div class="field-group">
-        <label>توضیحات یا یادداشت اختیاری</label>
-        <textarea v-model="note" class="textarea" rows="2" placeholder="توضیحات تکمیلی..." />
+        <label>توضیحات (اختیاری)</label>
+        <textarea v-model="note" class="textarea" rows="2" placeholder="اگر نکته‌ای دارید بنویسید..." />
       </div>
 
       <div v-if="event.is_paid && event.price_toman > 0" class="price-box">
@@ -155,30 +170,36 @@ async function handleSubmit() {
 </template>
 
 <style scoped>
+.sticky-card { position: sticky; top: 90px; }
 .form-title { margin: 0 0 16px; font-size: 1.15rem; }
 .reg-form { display: flex; flex-direction: column; gap: 14px; }
-.field-group { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.field-group { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .logged-banner {
   display: flex; align-items: center; gap: 8px; padding: 10px 12px;
-  border-radius: 10px; background: var(--primary-soft); color: var(--primary); font-size: 0.9rem;
+  border-radius: 10px; background: var(--primary-soft); color: var(--primary); font-size: 0.88rem;
 }
 .guest-notice {
-  padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 0.86rem;
+  padding: 11px 13px; border-radius: 11px; background: var(--accent-soft); font-size: 0.84rem;
 }
 .inline-link { color: var(--primary); font-weight: 700; text-decoration: underline; }
 .auth-gate {
-  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
-  padding: 24px 16px; border-radius: 12px; background: var(--bg-subtle);
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
+  padding: 26px 16px; border-radius: 14px; background: var(--bg-subtle);
+}
+.gate-icon {
+  width: 48px; height: 48px; border-radius: 14px; background: var(--accent-soft);
+  color: #946506; display: grid; place-items: center;
 }
 .success-box {
   display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 12px;
-  background: rgba(16, 185, 129, 0.12); color: #047857;
+  background: var(--success-soft); color: var(--success);
 }
+.code-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-block: 8px; }
 .code-pill {
-  font-family: monospace; font-weight: 800; background: var(--bg-card);
-  padding: 2px 8px; border-radius: 6px; direction: ltr; display: inline-block;
+  font-family: monospace; font-weight: 800; background: var(--bg-card); color: var(--text-main);
+  padding: 3px 9px; border-radius: 7px; direction: ltr; display: inline-block;
 }
-.muted { font-size: 0.85rem; margin: 4px 0 0; opacity: 0.85; }
+.muted { font-size: 0.84rem; margin: 0; color: var(--text-muted); }
 .price-box {
   display: flex; justify-content: space-between; align-items: center; padding: 12px;
   border-radius: 10px; background: var(--bg-subtle);

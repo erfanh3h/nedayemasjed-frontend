@@ -85,10 +85,14 @@ async function handleVerifyOtp() {
 <template>
   <div class="container section">
     <div class="card auth-card">
-      <h2 style="margin-top: 0; text-align: center">حساب کاربری ندای مسجد</h2>
+      <img src="/logo.jpg" alt="ندای مسجد" class="auth-logo" />
+      <h2 style="margin: 8px 0 4px; text-align: center">حساب کاربری ندای مسجد</h2>
+      <p class="muted" style="text-align: center; margin: 0 0 18px; font-size: 0.86rem">
+        برای شرکت در رویدادهای ویژه اعضا و مشاهده سوابق نذورات وارد شوید
+      </p>
 
       <div class="tabs">
-        <button class="tab-btn" :class="{ active: mode === 'otp' }" @click="mode = 'otp'">ورود با کد یک‌بارمصرف</button>
+        <button class="tab-btn" :class="{ active: mode === 'otp' }" @click="mode = 'otp'">کد یک‌بارمصرف</button>
         <button class="tab-btn" :class="{ active: mode === 'password' }" @click="mode = 'password'">ورود با رمز</button>
         <button class="tab-btn" :class="{ active: mode === 'register' }" @click="mode = 'register'">ثبت‌نام</button>
       </div>
@@ -96,7 +100,7 @@ async function handleVerifyOtp() {
       <form v-if="mode === 'otp'" class="form-stack" @submit.prevent="otpSent ? handleVerifyOtp() : handleRequestOtp()">
         <div class="field">
           <label>شماره موبایل</label>
-          <input v-model="mobile" class="input" dir="ltr" required placeholder="09123456789" />
+          <input v-model="mobile" class="input" dir="ltr" required placeholder="09123456789" :disabled="otpSent" />
         </div>
         <template v-if="otpSent">
           <div v-if="sandboxCode" class="sandbox-hint">
@@ -110,6 +114,7 @@ async function handleVerifyOtp() {
             <label>نام و نام خانوادگی (اگر اولین بار است وارد می‌شوید)</label>
             <input v-model="fullName" class="input" placeholder="اختیاری" />
           </div>
+          <button type="button" class="btn btn-ghost btn-sm" @click="otpSent = false; otpCode = ''">تغییر شماره موبایل</button>
         </template>
         <button type="submit" class="btn btn-primary" :disabled="loading">
           {{ otpSent ? 'تایید کد و ورود' : 'دریافت کد تایید' }}
@@ -125,7 +130,7 @@ async function handleVerifyOtp() {
           <label>رمز عبور</label>
           <input v-model="password" type="password" class="input" required />
         </div>
-        <button type="submit" class="btn btn-primary" :disabled="loading">ورود</button>
+        <button type="submit" class="btn btn-primary" :disabled="loading">ورود به حساب</button>
       </form>
 
       <form v-else class="form-stack" @submit.prevent="handleRegister">
@@ -148,14 +153,16 @@ async function handleVerifyOtp() {
 </template>
 
 <style scoped>
-.auth-card { max-width: 460px; margin-inline: auto; padding: 28px; }
+.auth-card { max-width: 460px; margin-inline: auto; padding: 30px; }
+.auth-logo { width: 58px; height: 58px; border-radius: 15px; display: block; margin: 0 auto; }
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 18px; background: var(--bg-subtle); padding: 4px; border-radius: 12px; }
 .tab-btn {
-  border: none; background: transparent; color: var(--text-muted); padding: 8px; border-radius: 9px;
-  font-size: 0.82rem; font-weight: 600; cursor: pointer;
+  border: none; background: transparent; color: var(--text-muted); padding: 9px; border-radius: 9px;
+  font-size: 0.83rem; font-weight: 600; cursor: pointer;
 }
 .tab-btn.active { background: var(--bg-card); color: var(--primary); box-shadow: var(--shadow-sm); }
 .form-stack { display: flex; flex-direction: column; gap: 14px; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .sandbox-hint { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 0.88rem; }
+.muted { color: var(--text-muted); }
 </style>
