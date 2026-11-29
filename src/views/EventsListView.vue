@@ -21,8 +21,13 @@ const categories = [
   { key: 'ceremony', label: 'مراسم مذهبی' },
   { key: 'class', label: 'دوره آموزشی' },
   { key: 'volunteer', label: 'خادمی و جهادی' },
-  { key: 'conference', label: 'نشست' },
+  { key: 'conference', label: 'نشست و همایش' },
   { key: 'camp', label: 'اردو' },
+  { key: 'youth', label: 'نوجوانان' },
+  { key: 'basij', label: 'بسیج' },
+  { key: 'quran', label: 'قرآنی و دعا' },
+  { key: 'charity', label: 'خیریه و مواسات' },
+  { key: 'sports', label: 'ورزشی و سلامت' },
 ]
 
 const filteredEvents = computed(() => {

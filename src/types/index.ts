@@ -90,7 +90,6 @@ export interface SiteSettings {
     allow_guest_submissions: boolean
     enable_user_registration: boolean
     enable_otp_login: boolean
-    enable_password_login: boolean
     enable_direct_gateway: boolean
     direct_gateway_note: string
     active_payment_gateway: 'sandbox' | 'zarinpal' | 'zibal'
@@ -149,13 +148,25 @@ export interface PostAttachment {
   caption?: string
 }
 
+export type PostCategory =
+  | 'news'
+  | 'announcement'
+  | 'speech'
+  | 'cultural'
+  | 'eitaa'
+  | 'quran'
+  | 'youth'
+  | 'basij'
+  | 'charity'
+  | 'report'
+
 export interface PostItem {
   id: string
   title: string
   slug: string
   summary: string
   content: string
-  category: 'news' | 'announcement' | 'speech' | 'cultural' | 'eitaa'
+  category: PostCategory
   cover_image_url: string
   attachments?: PostAttachment[]
   tags: string[]
@@ -175,13 +186,25 @@ export interface CustomFieldSchema {
   placeholder: string
 }
 
+export type EventCategory =
+  | 'ceremony'
+  | 'class'
+  | 'volunteer'
+  | 'conference'
+  | 'camp'
+  | 'youth'
+  | 'basij'
+  | 'quran'
+  | 'charity'
+  | 'sports'
+
 export interface EventItem {
   id: string
   title: string
   slug: string
   summary: string
   description: string
-  category: 'ceremony' | 'class' | 'volunteer' | 'conference' | 'camp'
+  category: EventCategory
   location: string
   start_at: string
   end_at: string
@@ -350,6 +373,33 @@ export interface QuranSurahDetail {
   }>
 }
 
+export interface ZikrState {
+  count: number
+  goal: number
+  completed_cycles: number
+  total_all_time: number
+  just_completed?: boolean
+}
+
+export interface KhatmContribution {
+  id: string
+  juz_numbers: number[]
+  label: string
+  round_number: number
+  created_at: string
+}
+
+export interface KhatmSummary {
+  round_number: number
+  completed_rounds: number
+  total_pledges_count: number
+  juz_counts: Record<string, number>
+  covered_count: number
+  remaining_juzs: number[]
+  recent_contributions: KhatmContribution[]
+  just_completed_round?: boolean
+}
+
 export interface HomeBundle {
   settings: SiteSettings
   header_highlights: HeaderHighlightItem[]
@@ -361,6 +411,9 @@ export interface HomeBundle {
   figures: MosqueFigureItem[]
   daily_hadith: HadithItem | null
   zikr_count: number
+  zikr_goal?: number
+  zikr_completed_cycles?: number
+  zikr_total_all_time?: number
 }
 
 export interface DevotionalTextItem {

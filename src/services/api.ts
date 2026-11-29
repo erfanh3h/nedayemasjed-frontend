@@ -6,6 +6,7 @@ import type {
   EventRegistrationItem,
   FaqItem,
   HomeBundle,
+  KhatmSummary,
   MediaItem,
   MosqueFigureItem,
   PaymentItem,
@@ -18,10 +19,21 @@ import type {
   SubmissionItem,
   TransparencyReport,
   YouthProgramItem,
+  ZikrState,
 } from '../types'
 
 const TOKEN_KEY = 'nedayemasjed_user_token'
+const VISITOR_KEY = 'nedayemasjed_visitor_id'
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+
+function getVisitorId(): string {
+  let vid = localStorage.getItem(VISITOR_KEY)
+  if (!vid) {
+    vid = `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+    localStorage.setItem(VISITOR_KEY, vid)
+  }
+  return vid
+}
 
 export class PublicApi {
   static getToken(): string | null {
@@ -76,7 +88,9 @@ export class PublicApi {
   }
 
   static getPost(slugOrId: string): Promise<PostItem> {
-    return this.request(`/api/public/posts/${encodeURIComponent(slugOrId)}`)
+    return this.request(`/api/public/posts/${encodeURIComponent(slugOrId)}`, {
+      headers: { 'X-Visitor-Id': getVisitorId() },
+    })
   }
 
   static getEvents(params?: string | { category?: string; from_date?: string; to_date?: string }): Promise<{ items: EventItem[] }> {
@@ -127,12 +141,20 @@ export class PublicApi {
     return this.request('/api/payments/card-transfer', { method: 'POST', body: formData })
   }
 
-  static getZikr(): Promise<{ count: number }> {
+  static getZikr(): Promise<ZikrState> {
     return this.request('/api/public/zikr')
   }
 
-  static incrementZikr(amount = 1): Promise<{ count: number }> {
+  static incrementZikr(amount = 1): Promise<ZikrState> {
     return this.request(`/api/public/zikr/increment?amount=${amount}`, { method: 'POST' })
+  }
+
+  static getKhatm(): Promise<KhatmSummary> {
+    return this.request('/api/public/khatm')
+  }
+
+  static pledgeKhatm(body: { juz_numbers?: number[]; custom_reading?: string }): Promise<KhatmSummary> {
+    return this.request('/api/public/khatm/pledge', { method: 'POST', body: JSON.stringify(body) })
   }
 
   static getFaqs(category?: string): Promise<{ items: FaqItem[] }> {
@@ -243,18 +265,7 @@ export class PublicApi {
     return this.request(`/api/payments/sandbox/${encodeURIComponent(authority)}`)
   }
 
-  // Auth
-  static register(body: { full_name: string; mobile: string; password: string; email?: string }): Promise<{
-    access_token: string
-    user: PublicUser
-  }> {
-    return this.request('/api/auth/register', { method: 'POST', body: JSON.stringify(body) })
-  }
-
-  static login(body: { mobile: string; password: string }): Promise<{ access_token: string; user: PublicUser }> {
-    return this.request('/api/auth/login', { method: 'POST', body: JSON.stringify(body) })
-  }
-
+  // Auth (OTP only)
   static requestOtp(mobile: string): Promise<{ sent: boolean; expires_in_seconds: number; sandbox_code?: string }> {
     return this.request('/api/auth/otp/request', { method: 'POST', body: JSON.stringify({ mobile }) })
   }

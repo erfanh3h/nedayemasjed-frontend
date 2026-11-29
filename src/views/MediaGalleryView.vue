@@ -3,7 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { Download, FileText, Film, Image as ImageIcon, Maximize2, Music, X } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import type { MediaItem } from '../types'
-import { formatJalaliDate, resolveMediaUrl } from '../utils/format'
+import { formatJalaliDate, mediaCategoryLabel, mediaTypeLabel, resolveMediaUrl } from '../utils/format'
 
 defineOptions({ name: 'MediaGalleryView' })
 
@@ -87,7 +87,7 @@ onMounted(loadMedia)
             <Film v-else-if="m.media_type === 'video'" :size="12" />
             <Music v-else-if="m.media_type === 'audio'" :size="12" />
             <FileText v-else :size="12" />
-            {{ m.category }}
+            {{ mediaTypeLabel(m.media_type) }} · {{ mediaCategoryLabel(m.category) }}
           </span>
           <span class="muted">{{ formatJalaliDate(m.created_at) }}</span>
         </div>

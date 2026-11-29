@@ -23,6 +23,8 @@ import {
   formatJalaliDate,
   formatNumberFa,
   formatToman,
+  mediaCategoryLabel,
+  mediaTypeLabel,
   postCategoryLabel,
   resolveMediaUrl,
 } from '../utils/format'
@@ -40,6 +42,7 @@ const loading = ref(true)
 const loadError = ref('')
 const bundle = ref<HomeBundle | null>(null)
 const zikrCount = ref(0)
+const zikrCompletedCycles = ref(0)
 const zikrBusy = ref(false)
 
 const prayerData = computed(() => {
@@ -99,8 +102,10 @@ function campaignPct(collected: number, goal: number): number {
   return Math.min(100, Math.round((collected / goal) * 100))
 }
 
+const zikrGoal = computed(() => bundle.value?.zikr_goal || bundle.value?.settings?.features?.zikr_goal || 124000)
+
 const zikrPct = computed(() => {
-  const goal = bundle.value?.settings?.features?.zikr_goal || 10000
+  const goal = zikrGoal.value
   if (goal <= 0) return 100
   return Math.min(100, Math.round((zikrCount.value / goal) * 100))
 })
@@ -111,7 +116,12 @@ async function sendSalavat(amount = 1) {
   try {
     const res = await PublicApi.incrementZikr(amount)
     zikrCount.value = res.count
-    appStore.toast('التماس دعا — ذکر شما با موفقیت ثبت شد.', 'success')
+    zikrCompletedCycles.value = res.completed_cycles || 0
+    if (res.just_completed) {
+      appStore.toast('ماشاءالله! هدف ۱۲۴٬۰۰۰ صلوات کامل شد و دوره جدید آغاز گردید. التماس دعا.', 'success')
+    } else {
+      appStore.toast('التماس دعا — ذکر شما با موفقیت ثبت شد.', 'success')
+    }
   } finally {
     zikrBusy.value = false
   }
@@ -123,6 +133,7 @@ async function loadHome(retries = 2) {
   try {
     bundle.value = await PublicApi.getHome()
     zikrCount.value = bundle.value.zikr_count || 0
+    zikrCompletedCycles.value = bundle.value.zikr_completed_cycles || 0
   } catch (err) {
     if (retries > 0) {
       setTimeout(() => loadHome(retries - 1), 1500)
@@ -531,11 +542,15 @@ onActivated(() => {
             <div class="meta-inline">
               <span class="meta-accent">{{ bundle.settings.features.zikr_title }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="tabular">{{ zikrPct }}٪ از هدف جمعی</span>
+              <span class="tabular">{{ formatNumberFa(zikrPct) }}٪ از هدف {{ formatNumberFa(zikrGoal) }}</span>
+              <template v-if="zikrCompletedCycles > 0">
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span class="meta-accent tabular">{{ formatNumberFa(zikrCompletedCycles) }} دوره تکمیل‌شده</span>
+              </template>
             </div>
             <h3 class="zikr-phrase arabic-text">{{ bundle.settings.features.zikr_phrase }}</h3>
             <p class="muted tabular" style="margin: 0 0 10px">
-              تاکنون <strong>{{ formatNumberFa(zikrCount) }}</strong> ذکر ثبت شده از هدف {{ formatNumberFa(bundle.settings.features.zikr_goal) }}
+              تاکنون <strong>{{ formatNumberFa(zikrCount) }}</strong> ذکر ثبت شده از هدف {{ formatNumberFa(zikrGoal) }}
             </p>
             <div class="progress-track" style="max-width: 420px">
               <div class="progress-fill" :style="{ width: `${zikrPct}%` }" />
@@ -590,7 +605,7 @@ onActivated(() => {
             <img v-if="m.media_type === 'image'" :src="resolveMediaUrl(m.url)" :alt="m.title" class="post-thumb" />
             <div v-else class="media-icon-box">
               <Play :size="24" />
-              <span>{{ m.media_type === 'audio' ? 'فایل صوتی' : m.media_type === 'video' ? 'ویدئو' : 'سند' }}</span>
+              <span>{{ mediaTypeLabel(m.media_type) }} · {{ mediaCategoryLabel(m.category) }}</span>
             </div>
             <h3 class="card-h3" style="margin-top: 12px">{{ m.title }}</h3>
             <audio v-if="m.media_type === 'audio'" controls :src="resolveMediaUrl(m.url)" style="width: 100%; margin-top: 8px" />

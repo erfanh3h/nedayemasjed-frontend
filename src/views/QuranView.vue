@@ -4,7 +4,6 @@ import {
   BookCheck,
   BookHeart,
   BookOpen,
-  CalendarClock,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -20,9 +19,9 @@ import { KHATM_DUA_VERSES, KHATM_ETIQUETTE, KHATM_HADITHS, QURAN_JUZ_LIST } from
 import { SAHIFA_CATEGORIES, SAHIFA_DUAS } from '../data/sahifaSajjadiya'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
-import type { DevotionalTextItem, QuranSurahDetail, QuranSurahMeta } from '../types'
-import { formatNumberFa } from '../utils/format'
-import { formatJalaliRtlDate, toPersianDigits } from '../utils/jalali'
+import type { DevotionalTextItem, KhatmSummary, QuranSurahDetail, QuranSurahMeta } from '../types'
+import { formatJalaliDate, formatNumberFa } from '../utils/format'
+import { toPersianDigits } from '../utils/jalali'
 
 defineOptions({ name: 'QuranView' })
 
@@ -93,75 +92,64 @@ function nextSahifaDua() {
   }
 }
 
-// Khatm-e-Quran state (persisted in localStorage)
-const KHATM_STORAGE_KEY = 'nedayemasjed_khatm_juz_v1'
-const KHATM_NIYYAT_KEY = 'nedayemasjed_khatm_niyyat_v1'
-const completedJuzs = ref<number[]>([])
-const khatmNiyyat = ref('')
-const paceDays = ref<10 | 15 | 30 | 60>(30)
-
-function loadKhatmFromStorage() {
-  try {
-    const raw = localStorage.getItem(KHATM_STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed)) {
-        completedJuzs.value = parsed.filter((n) => typeof n === 'number' && n >= 1 && n <= 30)
-      }
-    }
-    const savedNiyyat = localStorage.getItem(KHATM_NIYYAT_KEY)
-    if (savedNiyyat) khatmNiyyat.value = savedNiyyat
-  } catch {
-    // ignore storage access errors
-  }
-}
-
-watch(
-  completedJuzs,
-  (val) => {
-    try {
-      localStorage.setItem(KHATM_STORAGE_KEY, JSON.stringify(val))
-    } catch {
-      // ignore
-    }
-  },
-  { deep: true },
-)
-
-watch(khatmNiyyat, (val) => {
-  try {
-    localStorage.setItem(KHATM_NIYYAT_KEY, val)
-  } catch {
-    // ignore
-  }
+// Global anonymous Khatm-e-Quran state (persisted on server)
+const khatmSummary = ref<KhatmSummary>({
+  round_number: 1,
+  completed_rounds: 0,
+  total_pledges_count: 0,
+  juz_counts: {},
+  covered_count: 0,
+  remaining_juzs: Array.from({ length: 30 }, (_, i) => i + 1),
+  recent_contributions: [],
 })
+const selectedJuzs = ref<number[]>([])
+const customReading = ref('')
+const savingKhatm = ref(false)
 
 function toggleJuz(juzNum: number) {
-  if (completedJuzs.value.includes(juzNum)) {
-    completedJuzs.value = completedJuzs.value.filter((n) => n !== juzNum)
+  if (selectedJuzs.value.includes(juzNum)) {
+    selectedJuzs.value = selectedJuzs.value.filter((n) => n !== juzNum)
   } else {
-    completedJuzs.value = [...completedJuzs.value, juzNum].sort((a, b) => a - b)
+    selectedJuzs.value = [...selectedJuzs.value, juzNum].sort((a, b) => a - b)
   }
 }
 
-function resetKhatm() {
-  completedJuzs.value = []
-  appStore.toast('جدول ختم قرآن مجدداً از ابتدا تنظیم شد.', 'info')
+const khatmProgressPercent = computed(() => Math.round(((khatmSummary.value.covered_count || 0) / 30) * 100))
+
+async function loadKhatm() {
+  try {
+    khatmSummary.value = await PublicApi.getKhatm()
+  } catch {
+    // ignore transient error
+  }
 }
 
-const khatmProgressPercent = computed(() => Math.round((completedJuzs.value.length / 30) * 100))
-
-const remainingJuzCount = computed(() => Math.max(0, 30 - completedJuzs.value.length))
-
-const dailyPagesTarget = computed(() => Math.max(1, Math.round(604 / paceDays.value)))
-
-const estimatedFinishDate = computed(() => {
-  if (remainingJuzCount.value === 0) return 'ختم کامل شده است'
-  const juzPerDay = 30 / paceDays.value
-  const daysNeeded = Math.ceil(remainingJuzCount.value / juzPerDay)
-  const target = new Date(Date.now() + daysNeeded * 24 * 60 * 60 * 1000)
-  return formatJalaliRtlDate(target, { withWeekday: true, useIranTz: true })
-})
+async function submitKhatmPledge() {
+  if (savingKhatm.value) return
+  if (selectedJuzs.value.length === 0 && !customReading.value.trim()) {
+    appStore.toast('لطفاً حداقل یک جزء انتخاب کنید یا بخش مورد نظر برای قرائت را بنویسید.', 'error')
+    return
+  }
+  savingKhatm.value = true
+  try {
+    const res = await PublicApi.pledgeKhatm({
+      juz_numbers: selectedJuzs.value,
+      custom_reading: customReading.value.trim(),
+    })
+    khatmSummary.value = res
+    selectedJuzs.value = []
+    customReading.value = ''
+    if (res.just_completed_round) {
+      appStore.toast('ماشاءالله! یک دوره کامل ختم جمعی ۳۰ جزء تکمیل شد و دور جدید آغاز گردید.', 'success')
+    } else {
+      appStore.toast('مشارکت قرآنی شما به صورت جمعی ثبت شد. قبول درگاه حق!', 'success')
+    }
+  } catch (err) {
+    appStore.toast(err instanceof Error ? err.message : 'خطا در ثبت ختم قرآن', 'error')
+  } finally {
+    savingKhatm.value = false
+  }
+}
 
 async function jumpToJuzRecitation(startSurah: number) {
   activeTab.value = 'quran'
@@ -169,11 +157,19 @@ async function jumpToJuzRecitation(startSurah: number) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-// Tasbih Hazrat Zahra (34 - 33 - 33) & Global Salavat Counter
+// Tasbih Hazrat Zahra (34 - 33 - 33) & Global Salavat Counter (124,000 goal with auto-reset)
 const tasbihCount = ref(0)
 const personalSalavat = ref(0)
 const globalSalavat = ref(0)
+const zikrGoal = ref(124000)
+const zikrCompletedCycles = ref(0)
+const zikrTotalAllTime = ref(0)
 const sendingSalavat = ref(false)
+
+const zikrProgressPercent = computed(() => {
+  if (!zikrGoal.value || zikrGoal.value <= 0) return 0
+  return Math.min(100, Math.round((globalSalavat.value / zikrGoal.value) * 100))
+})
 
 const tasbihStage = computed(() => {
   if (tasbihCount.value < 34) return { label: 'الله أکبر', target: 34, step: tasbihCount.value }
@@ -195,9 +191,9 @@ const tabMeta = computed(() => {
       badge: 'زبور آل محمد',
     },
     khatm: {
-      title: 'ختم قرآن کریم (برنامه‌ریز ۳۰ جزء، آداب و دعای ختم)',
-      subtitle: 'پیگیری شخصی ۳۰ جزء قرآن، محاسبه زمان اتمام ختم، احادیث فضیلت و دعای ختم قرآن',
-      badge: 'انس با قرآن',
+      title: 'ختم جمعی قرآن کریم (ساده و همگانی)',
+      subtitle: 'هر کاربر یا مهمان جزء یا بخش مورد نظر خود را انتخاب و ثبت می‌کند تا به صورت جمعی تکمیل شود',
+      badge: 'ختم جمعی',
     },
     salavat: {
       title: 'صلوات‌شمار جمعی مسجد و تسبیحات حضرت زهرا (س)',
@@ -222,7 +218,13 @@ async function sendSalavat(amount = 1) {
   try {
     const res = await PublicApi.incrementZikr(amount)
     globalSalavat.value = res.count
+    zikrGoal.value = res.goal || 124000
+    zikrCompletedCycles.value = res.completed_cycles || 0
+    zikrTotalAllTime.value = res.total_all_time || res.count
     personalSalavat.value += amount
+    if (res.just_completed) {
+      appStore.toast('ماشاءالله! پویش ۱۲۴٬۰۰۰ صلوات کامل و دوره جدید از نو آغاز شد. التماس دعا!', 'success')
+    }
   } finally {
     sendingSalavat.value = false
   }
@@ -248,13 +250,16 @@ async function loadExtraSahifa() {
 }
 
 onMounted(async () => {
-  loadKhatmFromStorage()
   const [surahRes, zikrRes] = await Promise.all([
     PublicApi.getQuranSurahs().catch(() => ({ items: [] })),
-    PublicApi.getZikr().catch(() => ({ count: 0 })),
+    PublicApi.getZikr().catch(() => ({ count: 0, goal: 124000, completed_cycles: 0, total_all_time: 0 })),
+    loadKhatm(),
   ])
   surahs.value = surahRes.items
   globalSalavat.value = zikrRes.count
+  zikrGoal.value = zikrRes.goal || 124000
+  zikrCompletedCycles.value = zikrRes.completed_cycles || 0
+  zikrTotalAllTime.value = zikrRes.total_all_time || zikrRes.count
   await Promise.all([loadSurah(1), loadExtraSahifa()])
 })
 </script>
@@ -297,7 +302,7 @@ onMounted(async () => {
           {{ toPersianDigits(filteredSahifaDuas.length) }} از ۵۴ دعا
         </span>
         <span v-else-if="activeTab === 'khatm'" class="muted small">
-          پیشرفت فعلی: {{ toPersianDigits(completedJuzs.length) }} از ۳۰ جزء ({{ toPersianDigits(khatmProgressPercent) }}٪)
+          دور {{ toPersianDigits(khatmSummary.round_number) }}: {{ toPersianDigits(khatmSummary.covered_count) }} از ۳۰ جزء ({{ toPersianDigits(khatmProgressPercent) }}٪)
         </span>
       </div>
       <h2>{{ tabMeta.title }}</h2>
@@ -518,95 +523,99 @@ onMounted(async () => {
       </div>
     </template>
 
-    <!-- TAB 3: KHATM-E-QURAN -->
+    <!-- TAB 3: KHATM-E-QURAN (Simple Anonymous Global Participation) -->
     <template v-else-if="activeTab === 'khatm'">
-      <!-- Progress & Pace Calculator Row -->
       <div class="khatm-top-grid">
         <div class="card khatm-progress-card">
           <div class="khatm-card-head">
             <div>
-              <h3 style="margin: 0">پیشرفت ختم قرآن شما</h3>
-              <p class="muted small">وضعیت اجزاء به صورت خودکار روی مرورگر شما ذخیره می‌شود</p>
+              <h3 style="margin: 0">پیشرفت ختم جمعی فعلی (دور {{ toPersianDigits(khatmSummary.round_number) }})</h3>
+              <p class="muted small">مشارکت همگانی کاربران و مهمانان روی سرور — بدون نیاز به ثبت نام</p>
             </div>
-            <button
-              v-if="completedJuzs.length > 0"
-              type="button"
-              class="btn btn-outline btn-sm"
-              @click="resetKhatm"
-            >
-              <RotateCcw :size="14" />
-              <span>شروع ختم جدید</span>
-            </button>
+            <span v-if="khatmSummary.completed_rounds > 0" class="badge badge-accent tabular">
+              {{ toPersianDigits(khatmSummary.completed_rounds) }} ختم کامل‌شده
+            </span>
           </div>
 
           <div class="khatm-big-stat">
-            <strong class="tabular">{{ toPersianDigits(completedJuzs.length) }} <small>/ ۳۰ جزء</small></strong>
-            <span class="badge badge-primary tabular">{{ toPersianDigits(khatmProgressPercent) }}٪ تکمیل‌شده</span>
+            <strong class="tabular">{{ toPersianDigits(khatmSummary.covered_count) }} <small>/ ۳۰ جزء پوشش‌داده‌شده</small></strong>
+            <span class="badge badge-primary tabular">{{ toPersianDigits(khatmProgressPercent) }}٪ این دور</span>
           </div>
 
           <div class="progress-track" style="height: 11px">
             <div class="progress-fill" :style="{ width: `${khatmProgressPercent}%` }" />
           </div>
 
-          <div class="niyyat-field">
-            <label for="khatm-niyyat">نیت یا هدیه ثواب این ختم (اختیاری)</label>
-            <input
-              id="khatm-niyyat"
-              v-model="khatmNiyyat"
-              class="input"
-              placeholder="مثلاً: به نیت سلامتی امام زمان (عج) و شادی روح شهدا و درگذشتگان..."
-            />
+          <div class="planner-summary">
+            <div class="plan-stat">
+              <span class="muted small">کل مشارکت‌های ثبت‌شده</span>
+              <strong class="tabular">{{ formatNumberFa(khatmSummary.total_pledges_count) }} مشارکت</strong>
+            </div>
+            <div class="plan-stat">
+              <span class="muted small">اجزاء باقی‌مانده این دور</span>
+              <strong class="tabular">{{ toPersianDigits(khatmSummary.remaining_juzs.length) }} جزء</strong>
+            </div>
+          </div>
+
+          <div v-if="khatmSummary.recent_contributions.length" class="recent-khatm-list">
+            <div class="muted small" style="font-weight: 700; margin-bottom: 6px">آخرین قرائت‌های ثبت‌شده (عمومی):</div>
+            <div v-for="c in khatmSummary.recent_contributions.slice(0, 6)" :key="c.id" class="recent-khatm-row">
+              <span>{{ toPersianDigits(c.label) }}</span>
+              <span class="muted small">{{ formatJalaliDate(c.created_at) }}</span>
+            </div>
           </div>
         </div>
 
         <div class="card khatm-planner-card">
           <div class="planner-title">
-            <CalendarClock :size="19" color="var(--primary)" />
-            <h3 style="margin: 0">برنامه‌ریز زمانی ختم قرآن</h3>
+            <BookCheck :size="19" color="var(--primary)" />
+            <h3 style="margin: 0">ثبت سهم شما در ختم جمعی</h3>
           </div>
-          <p class="muted small">سرعت تلاوت روزانه خود را انتخاب کنید تا تاریخ تقریبی اتمام ختم محاسبه شود:</p>
+          <p class="muted small">هر بخش یا جزء که قصد قرائت آن را دارید از جدول پایین انتخاب کنید یا بنویسید و ثبت نمایید:</p>
 
-          <div class="pace-pills">
+          <div class="niyyat-field">
+            <label for="custom-khatm-reading">سوره، صفحه یا بخش دلخواه (اختیاری)</label>
+            <input
+              id="custom-khatm-reading"
+              v-model="customReading"
+              class="input"
+              placeholder="مثلاً: سوره یاسین، ۵ صفحه از سوره بقره، جزء ۳۰..."
+            />
+          </div>
+
+          <div v-if="selectedJuzs.length" class="selected-juz-summary">
+            <span class="muted small">اجزاء انتخاب‌شده شما:</span>
+            <strong>{{ selectedJuzs.map((n) => `جزء ${toPersianDigits(n)}`).join('، ') }}</strong>
+          </div>
+
+          <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: auto">
             <button
-              v-for="opt in [
-                { days: 10 as const, label: '۱۰ روزه (۳ جزء/روز)' },
-                { days: 15 as const, label: '۱۵ روزه (۲ جزء/روز)' },
-                { days: 30 as const, label: '۳۰ روزه (۱ جزء/روز)' },
-                { days: 60 as const, label: '۶۰ روزه (نیم جزء/روز)' },
-              ]"
-              :key="opt.days"
               type="button"
-              class="pill-btn"
-              :class="{ active: paceDays === opt.days }"
-              @click="paceDays = opt.days"
+              class="btn btn-primary"
+              :disabled="savingKhatm"
+              @click="submitKhatmPledge"
             >
-              {{ opt.label }}
+              <Check :size="15" />
+              <span>{{ savingKhatm ? 'در حال ثبت...' : 'ثبت مشارکت در ختم جمعی' }}</span>
             </button>
-          </div>
-
-          <div class="planner-summary">
-            <div class="plan-stat">
-              <span class="muted small">میانگین صفحات روزانه</span>
-              <strong class="tabular">حدود {{ toPersianDigits(dailyPagesTarget) }} صفحه</strong>
-            </div>
-            <div class="plan-stat">
-              <span class="muted small">اجزاء باقی‌مانده</span>
-              <strong class="tabular">{{ toPersianDigits(remainingJuzCount) }} جزء</strong>
-            </div>
-            <div class="plan-stat plan-stat-wide">
-              <span class="muted small">تاریخ تقریبی اتمام ختم</span>
-              <strong class="finish-date">{{ estimatedFinishDate }}</strong>
-            </div>
+            <button
+              v-if="selectedJuzs.length || customReading"
+              type="button"
+              class="btn btn-outline btn-sm"
+              @click="selectedJuzs = []; customReading = ''"
+            >
+              پاک کردن انتخاب
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- 30 Juz Interactive Checklist Grid -->
+      <!-- 30 Juz Global Selection Grid -->
       <div class="card" style="margin-bottom: 20px">
         <div class="khatm-card-head" style="margin-bottom: 14px">
           <div>
-            <h3 style="margin: 0">جدول تعاملی ۳۰ جزء قرآن کریم</h3>
-            <p class="muted small">روی هر جزء کلیک کنید تا تیک تلاوت بخورد، یا با دکمه «تلاوت» مستقیم به سوره آغازین بروید</p>
+            <h3 style="margin: 0">انتخاب از بین ۳۰ جزء قرآن کریم</h3>
+            <p class="muted small">اجزایی که سبز شده‌اند در دور فعلی سهم‌گیری شده‌اند؛ روی هر جزء برای انتخاب یا لغو انتخاب خود کلیک کنید</p>
           </div>
         </div>
 
@@ -615,19 +624,27 @@ onMounted(async () => {
             v-for="item in QURAN_JUZ_LIST"
             :key="item.juz"
             class="juz-card"
-            :class="{ done: completedJuzs.includes(item.juz) }"
+            :class="{
+              done: selectedJuzs.includes(item.juz),
+              covered: (khatmSummary.juz_counts[String(item.juz)] || 0) > 0 && !selectedJuzs.includes(item.juz),
+            }"
             @click="toggleJuz(item.juz)"
           >
             <div class="juz-head">
               <span class="juz-badge">
-                <Check v-if="completedJuzs.includes(item.juz)" :size="14" />
+                <Check v-if="selectedJuzs.includes(item.juz)" :size="14" />
                 <span v-else>{{ toPersianDigits(item.juz) }}</span>
               </span>
               <strong>{{ item.title }}</strong>
             </div>
             <div class="juz-range">{{ item.rangeLabel }}</div>
             <div class="juz-foot">
-              <span class="muted small">~{{ toPersianDigits(item.pagesApprox) }} صفحه</span>
+              <span class="muted small tabular">
+                <template v-if="(khatmSummary.juz_counts[String(item.juz)] || 0) > 0">
+                  {{ toPersianDigits(khatmSummary.juz_counts[String(item.juz)]) }} بار ثبت‌شده
+                </template>
+                <template v-else>آماده انتخاب</template>
+              </span>
               <button
                 type="button"
                 class="juz-read-btn"
@@ -707,12 +724,23 @@ onMounted(async () => {
         </div>
 
         <div class="card zikr-card">
-          <span class="badge badge-accent">پویش صلوات جمعی پایگاه</span>
+          <span class="badge badge-accent">پویش {{ formatNumberFa(zikrGoal) }} صلوات جمعی</span>
           <h3>اللّهُمَّ صَلِّ عَلی مُحَمَّدٍ وَ آلِ مُحَمَّدٍ</h3>
           <div class="global-count-box">
-            <div class="muted small">مجموع صلوات‌های ثبت‌شده نمازگزاران</div>
-            <div class="global-num">{{ formatNumberFa(globalSalavat) }}</div>
-            <div class="muted small">سهم این نشست شما: {{ formatNumberFa(personalSalavat) }} صلوات</div>
+            <div class="muted small">شمارش زنده دوره فعلی از هدف {{ formatNumberFa(zikrGoal) }}</div>
+            <div class="global-num tabular">
+              {{ formatNumberFa(globalSalavat) }}
+              <small style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted)">/ {{ formatNumberFa(zikrGoal) }}</small>
+            </div>
+            <div class="progress-track" style="width: 100%; height: 9px; margin-block: 6px">
+              <div class="progress-fill" :style="{ width: `${zikrProgressPercent}%` }" />
+            </div>
+            <div class="muted small tabular">
+              سهم این نشست شما: {{ formatNumberFa(personalSalavat) }} صلوات
+              <template v-if="zikrCompletedCycles > 0">
+                · دوره‌های کامل‌شده: <strong>{{ formatNumberFa(zikrCompletedCycles) }}</strong> (مجموع کل: {{ formatNumberFa(zikrTotalAllTime) }})
+              </template>
+            </div>
           </div>
           <div class="zikr-actions">
             <button type="button" class="btn btn-primary" :disabled="sendingSalavat" @click="sendSalavat(1)">
@@ -726,7 +754,7 @@ onMounted(async () => {
             </button>
           </div>
           <p class="muted small" style="text-align: center; margin-top: 8px">
-            ثواب این صلوات‌ها تقدیم به ساحت مقدس امام زمان (عج) و ارواح طیبه شهدای محله
+            شمارنده با رسیدن به {{ formatNumberFa(zikrGoal) }} صلوات به‌صورت خودکار دور جدید را آغاز می‌کند.
           </p>
         </div>
       </div>
@@ -1315,5 +1343,35 @@ onMounted(async () => {
 }
 .small {
   font-size: 0.8rem;
+}
+.recent-khatm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color);
+}
+.recent-khatm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.83rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+}
+.selected-juz-summary {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+.juz-card.covered {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.05);
 }
 </style>

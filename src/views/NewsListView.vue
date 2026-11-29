@@ -23,6 +23,11 @@ const categories = [
   { key: 'cultural', label: 'فرهنگی' },
   { key: 'speech', label: 'سخنرانی' },
   { key: 'eitaa', label: 'بازنشر ایتا' },
+  { key: 'quran', label: 'قرآنی و معارف' },
+  { key: 'youth', label: 'نوجوانان' },
+  { key: 'basij', label: 'بسیج' },
+  { key: 'charity', label: 'خیریه و مواسات' },
+  { key: 'report', label: 'گزارش تصویری' },
 ]
 
 function postThumbUrl(post: PostItem): string {

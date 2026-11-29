@@ -22,6 +22,11 @@ export function postCategoryLabel(cat: string): string {
     speech: 'سخنرانی',
     cultural: 'فرهنگی',
     eitaa: 'بازنشر ایتا',
+    quran: 'قرآنی و معارف',
+    youth: 'نوجوانان',
+    basij: 'بسیج',
+    charity: 'خیریه و مواسات',
+    report: 'گزارش تصویری',
   }
   return map[cat] || cat
 }
@@ -33,8 +38,39 @@ export function eventCategoryLabel(cat: string): string {
     volunteer: 'خادمی و جهادی',
     conference: 'نشست و همایش',
     camp: 'اردو',
+    youth: 'نوجوانان',
+    basij: 'بسیج',
+    quran: 'قرآنی و دعا',
+    charity: 'خیریه و مواسات',
+    sports: 'ورزشی و سلامت',
   }
   return map[cat] || cat
+}
+
+export function mediaTypeLabel(type: string): string {
+  const map: Record<string, string> = {
+    image: 'تصویر',
+    audio: 'صوت',
+    video: 'ویدئو',
+    document: 'سند / PDF',
+  }
+  return map[type] || 'سایر'
+}
+
+export function mediaCategoryLabel(cat: string): string {
+  const map: Record<string, string> = {
+    general: 'عمومی',
+    gallery: 'گالری تصاویر',
+    speech: 'سخنرانی و صوت',
+    banner: 'بنر و پوستر',
+    document: 'سند و جزوه',
+    quran: 'تلاوت و قرآنی',
+    maddahi: 'مداحی و روضه',
+    youth: 'نوجوانان',
+    basij: 'بسیج',
+    video_report: 'گزارش ویدئویی',
+  }
+  return map[cat] || cat || 'عمومی'
 }
 
 export function resolveMediaUrl(url?: string): string {

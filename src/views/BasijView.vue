@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Calendar, Clock, HeartHandshake, Shield, User, Users } from 'lucide-vue-next'
+import { Calendar, Clock, Shield, User, Users } from 'lucide-vue-next'
 import ProgramEnrollModal from '../components/ProgramEnrollModal.vue'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
-import type { BasijProgramItem, CampaignItem, EventItem } from '../types'
-import { formatNumberFa, formatToman, resolveMediaUrl } from '../utils/format'
+import type { BasijProgramItem, EventItem } from '../types'
+import { formatNumberFa, resolveMediaUrl } from '../utils/format'
 
 defineOptions({ name: 'BasijView' })
 
@@ -14,7 +14,6 @@ const loading = ref(true)
 const config = ref({ enabled: true, title: 'پایگاه مقاومت بسیج مسجد', subtitle: '' })
 const programs = ref<BasijProgramItem[]>([])
 const events = ref<EventItem[]>([])
-const campaigns = ref<CampaignItem[]>([])
 const selectedCategory = ref('')
 const activeProgram = ref<BasijProgramItem | null>(null)
 
@@ -29,7 +28,6 @@ onMounted(async () => {
     config.value = res.config
     programs.value = res.programs
     events.value = res.events
-    campaigns.value = res.campaigns
   } finally {
     loading.value = false
   }
@@ -96,7 +94,7 @@ onMounted(async () => {
     </div>
 
     <div v-if="events.length" style="margin-top: 34px">
-      <h2 class="section-title" style="margin-bottom: 16px">رویدادهای جهادی، اردو و نشست‌های بسیج</h2>
+      <h2 class="section-title" style="margin-bottom: 16px">رویدادهای پایگاه مقاومت بسیج</h2>
       <div class="grid grid-2">
         <RouterLink v-for="evt in events" :key="evt.id" :to="`/events/${evt.slug}`" class="card card-interactive evt-mini">
           <h3 style="margin: 0">{{ evt.title }}</h3>
@@ -109,18 +107,8 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div v-if="campaigns.length" style="margin-top: 34px">
-      <h2 class="section-title" style="margin-bottom: 16px">پویش‌های فعال کمک مومنانه و محرومیت‌زدایی</h2>
-      <div class="grid grid-3">
-        <div v-for="c in campaigns" :key="c.id" class="card prog-card">
-          <span class="badge">{{ c.category }}</span>
-          <h3 style="margin: 0">{{ c.title }}</h3>
-          <p class="muted">جمع‌شده: <strong>{{ formatToman(c.collected_amount_toman) }}</strong></p>
-          <RouterLink :to="`/donations?campaign=${c.slug}`" class="btn btn-accent btn-sm">
-            <HeartHandshake :size="15" /> مشارکت
-          </RouterLink>
-        </div>
-      </div>
+    <div v-else-if="!loading && !filteredPrograms.length" class="card" style="margin-top: 20px; text-align: center; padding: 28px">
+      <p class="muted">در حال حاضر برنامه یا رویداد فعالی برای پایگاه بسیج ثبت نشده است.</p>
     </div>
 
     <ProgramEnrollModal

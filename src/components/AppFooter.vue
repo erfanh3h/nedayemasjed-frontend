@@ -75,7 +75,6 @@ import { appStore } from '../stores/appStore'
     <div class="footer-bottom">
       <div class="container footer-bottom-inner">
         <span>{{ appStore.settings?.contact?.footer_text || 'تمامی حقوق متعلق به پایگاه فرهنگی ندای مسجد است.' }}</span>
-        <a href="/admin/" class="admin-link">ورود به پنل مدیریت</a>
       </div>
     </div>
   </footer>
