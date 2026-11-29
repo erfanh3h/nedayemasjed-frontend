@@ -11,7 +11,6 @@ import {
   Shield,
   Sparkles,
   Sun,
-  User,
   X,
 } from 'lucide-vue-next'
 import { appStore } from '../stores/appStore'
@@ -200,8 +199,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <Moon v-else :size="17" />
           </button>
 
-          <RouterLink v-if="appStore.user" to="/profile" class="btn btn-outline btn-sm user-btn">
-            <User :size="15" />
+          <RouterLink
+            v-if="appStore.user"
+            to="/profile"
+            class="user-pill"
+            :title="`پروفایل کاربری: ${appStore.user.full_name}`"
+          >
+            <span class="user-avatar" aria-hidden="true">{{ appStore.user.full_name?.trim().slice(0, 1) || 'ک' }}</span>
             <span class="user-name-text">{{ appStore.user.full_name }}</span>
           </RouterLink>
           <RouterLink v-else to="/auth" class="btn btn-primary btn-sm">
@@ -324,7 +328,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .top-stack-inner {
-  width: min(1200px, calc(100% - 32px));
+  width: min(1340px, calc(100% - 32px));
   margin-inline: auto;
   min-height: 40px;
   display: flex;
@@ -448,20 +452,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .header-inner {
-  width: min(1200px, calc(100% - 32px));
+  width: min(1340px, calc(100% - 32px));
   margin-inline: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 14px;
 }
 
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   flex-shrink: 0;
-  padding: 4px 6px 4px 10px;
+  padding: 4px 6px 4px 8px;
   border-radius: 12px;
   transition: background-color 0.16s ease;
 }
@@ -486,7 +490,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .brand-title {
-  font-size: 1.02rem;
+  font-size: 1rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--text-main);
@@ -503,14 +507,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .desktop-nav {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
+  justify-content: flex-start;
+  gap: 2px;
   min-width: 0;
-  max-width: 100%;
+  flex: 0 1 auto;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 4px 5px;
-  border-radius: 12px;
+  padding: 4px;
+  border-radius: 13px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
 }
@@ -521,12 +525,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .nav-link {
   position: relative;
-  padding: 7px 12px;
-  font-size: 0.84rem;
+  flex-shrink: 0;
+  padding: 7px 11px;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--text-muted);
   white-space: nowrap;
-  border-radius: 8px;
+  border-radius: 9px;
   transition: color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -578,15 +583,50 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   border-color: var(--border-strong);
 }
 
-.user-btn {
-  max-width: 160px;
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  max-width: 165px;
+  padding: 3px 4px 3px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border-color));
+  background: color-mix(in srgb, var(--primary) 6%, var(--bg-card));
+  color: var(--text-main);
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.user-pill:hover {
+  background: color-mix(in srgb, var(--primary) 12%, var(--bg-card));
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--border-color));
+  box-shadow: 0 2px 8px rgba(11, 102, 94, 0.1);
+}
+
+.user-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .user-avatar {
+  color: #051614;
 }
 
 .user-name-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 110px;
+  max-width: 108px;
 }
 
 .mobile-toggle {
@@ -698,7 +738,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   font-weight: 700;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1260px) {
+  .brand-sub {
+    display: none;
+  }
+  .nav-link {
+    padding: 6px 8px;
+    font-size: 0.79rem;
+  }
+  .user-name-text {
+    max-width: 88px;
+  }
+}
+
+@media (max-width: 1080px) {
   .desktop-nav {
     display: none;
   }
@@ -713,8 +766,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 @media (max-width: 640px) {
+  .header-inner,
   .top-stack-inner {
+    width: calc(100% - 24px);
     gap: 8px;
+  }
+  .top-stack-inner {
     min-height: 36px;
   }
   .top-hub-link {
@@ -725,8 +782,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     padding: 3px 8px;
     font-size: 0.74rem;
   }
+  .user-pill {
+    max-width: 132px;
+    padding: 3px 3px 3px 9px;
+  }
   .user-name-text {
-    max-width: 74px;
+    max-width: 78px;
   }
 }
 </style>
