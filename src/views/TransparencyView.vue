@@ -122,7 +122,7 @@ onMounted(loadLedger)
                   {{ row.purpose === 'donation' ? 'نذر / پویش' : 'رویداد' }}
                 </span>
               </td>
-              <td>{{ row.method === 'card_to_card' ? 'کارت به کارت' : 'درگاه آنلاین' }}</td>
+              <td>{{ row.method === 'cash' ? 'پرداخت نقدی در مسجد' : row.method === 'card_transfer' || row.method === 'card_to_card' ? 'کارت به کارت' : 'درگاه آنلاین' }}</td>
               <td><strong style="color: var(--primary)">{{ formatToman(row.amount_toman) }}</strong></td>
               <td>
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
