@@ -16,7 +16,7 @@ import { appStore } from '../stores/appStore'
           {{ appStore.settings?.site_subtitle || 'رسانه رسمی مسجد و فعالیت‌های فرهنگی و اجتماعی' }}
         </p>
 
-        <!-- Only Eitaa icon kept under description -->
+        <!-- Eitaa icon uploaded by user -->
         <a
           v-if="appStore.settings?.contact?.eitaa_channel_url"
           :href="appStore.settings.contact.eitaa_channel_url"
@@ -26,9 +26,7 @@ import { appStore } from '../stores/appStore'
           aria-label="کانال ایتا"
           title="کانال ایتا"
         >
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 5L2 12.5l7 2.5L19 7l-7 10 5.5 3.5L21 5z" />
-          </svg>
+          <img src="/eitaa-icon.png" alt="ایتا" class="eitaa-img" />
         </a>
       </div>
 
@@ -43,6 +41,7 @@ import { appStore } from '../stores/appStore'
           <RouterLink to="/basij">پایگاه بسیج مسجد</RouterLink>
           <RouterLink to="/media">آرشیو رسانه</RouterLink>
           <RouterLink to="/qa">پرسش و پاسخ شرعی</RouterLink>
+          <RouterLink to="/transparency">شفافیت مالی و نذورات</RouterLink>
           <RouterLink to="/contact">پیگیری کد و ارسال درخواست</RouterLink>
         </div>
       </div>
@@ -95,12 +94,13 @@ import { appStore } from '../stores/appStore'
 .footer-title { margin: 0; font-size: 1.15rem; }
 .footer-desc { color: var(--text-muted); margin: 0 0 14px; font-size: 0.9rem; }
 .eitaa-icon-btn {
-  width: 40px; height: 40px; border-radius: 12px;
-  background: var(--accent-soft); color: #d97706;
-  border: 1px solid rgba(212, 168, 71, 0.35);
-  display: inline-grid; place-items: center; transition: transform 0.15s, background-color 0.15s;
+  width: 42px; height: 42px; border-radius: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  overflow: hidden; box-shadow: var(--shadow-sm);
+  transition: transform 0.15s;
 }
-.eitaa-icon-btn:hover { transform: translateY(-2px); background: var(--accent); color: #141108; }
+.eitaa-icon-btn:hover { transform: translateY(-2px); }
+.eitaa-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .footer-heading { margin: 0 0 12px; font-size: 0.98rem; }
 .footer-links { display: flex; flex-direction: column; gap: 8px; color: var(--text-muted); font-size: 0.89rem; }
 .footer-links a:hover { color: var(--primary); }

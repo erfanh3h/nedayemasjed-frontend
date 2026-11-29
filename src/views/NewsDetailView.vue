@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { ArrowRight, Send, Share2 } from 'lucide-vue-next'
+import { ArrowRight, Send } from 'lucide-vue-next'
+import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
-import { appStore } from '../stores/appStore'
 import type { PostItem } from '../types'
 import { formatJalaliDate, postCategoryLabel, resolveMediaUrl } from '../utils/format'
 
@@ -15,11 +15,6 @@ const readingMinutes = computed(() => {
   const words = (post.value?.content || '').split(/\s+/).filter(Boolean).length
   return Math.max(1, Math.ceil(words / 180))
 })
-
-function copyLink() {
-  navigator.clipboard.writeText(window.location.href)
-  appStore.toast('لینک خبر کپی شد.', 'info')
-}
 
 onMounted(async () => {
   try {
@@ -62,9 +57,7 @@ onMounted(async () => {
         <a v-if="post.eitaa_message_url" :href="post.eitaa_message_url" target="_blank" rel="noopener" class="btn btn-accent">
           <Send :size="16" /> مشاهده در ایتا
         </a>
-        <button class="btn btn-outline" @click="copyLink">
-          <Share2 :size="16" /> کپی لینک
-        </button>
+        <ShareBar :title="post.title" :summary="post.summary" />
         <RouterLink to="/news" class="btn btn-ghost">
           <ArrowRight :size="16" /> بازگشت به اخبار
         </RouterLink>

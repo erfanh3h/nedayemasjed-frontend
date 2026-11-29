@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Check, CheckCircle2, Copy, CreditCard, HeartHandshake, Upload, UserCheck } from 'lucide-vue-next'
+import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type { CampaignItem, PaymentItem } from '../types'
@@ -151,8 +152,9 @@ async function handleDonate() {
     <div class="section-header">
       <div>
         <h1 class="section-title">نذورات، صدقات و حمایت‌های مردمی</h1>
-        <p class="section-subtitle">مشارکت آنلاین به روش کارت به کارت (با بررسی هوشمند فیش) یا درگاه بانکی</p>
+        <p class="section-subtitle">مشارکت آنلاین به روش کارت به کارت یا درگاه بانکی — <RouterLink to="/transparency" style="color: var(--primary); font-weight: 700">مشاهده کارنامه شفافیت مالی</RouterLink></p>
       </div>
+      <ShareBar title="نذورات و پویش‌های مردمی ندای مسجد" />
     </div>
 
     <div class="card" style="margin-bottom: 20px">

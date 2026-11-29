@@ -1,6 +1,7 @@
 import type {
   BasijProgramItem,
   CampaignItem,
+  DevotionalTextItem,
   EventItem,
   EventRegistrationItem,
   FaqItem,
@@ -14,6 +15,9 @@ import type {
   QuranSurahDetail,
   QuranSurahMeta,
   SiteSettings,
+  SubmissionItem,
+  TransparencyItem,
+  TransparencySummary,
   YouthProgramItem,
 } from '../types'
 
@@ -112,6 +116,10 @@ export class PublicApi {
 
   static submitCardTransfer(formData: FormData): Promise<{ payment: PaymentItem; auto_approved: boolean; message: string }> {
     return this.request('/api/payments/card-transfer', { method: 'POST', body: formData })
+  }
+
+  static getZikr(): Promise<{ count: number }> {
+    return this.request('/api/public/zikr')
   }
 
   static incrementZikr(amount = 1): Promise<{ count: number }> {
@@ -260,6 +268,8 @@ export class PublicApi {
     is_basij_member?: boolean
     youth_track?: string
     basij_unit?: string
+    youth_form_answers?: Record<string, string>
+    basij_form_answers?: Record<string, string>
   }): Promise<{ user: PublicUser }> {
     return this.request('/api/auth/me', { method: 'PUT', body: JSON.stringify(body) })
   }
@@ -274,5 +284,32 @@ export class PublicApi {
 
   static getMyPayments(): Promise<{ items: PaymentItem[] }> {
     return this.request('/api/auth/me/payments')
+  }
+
+  static getMySubmissions(): Promise<{ items: SubmissionItem[] }> {
+    return this.request('/api/auth/me/submissions')
+  }
+
+  static getMyFaqs(): Promise<{ items: FaqItem[] }> {
+    return this.request('/api/auth/me/faqs')
+  }
+
+  static getTransparency(params: { purpose?: string; q?: string } = {}): Promise<{
+    summary: TransparencySummary
+    items: TransparencyItem[]
+  }> {
+    const qs = new URLSearchParams()
+    if (params.purpose) qs.set('purpose', params.purpose)
+    if (params.q) qs.set('q', params.q)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/public/transparency${suffix}`)
+  }
+
+  static getDevotional(collection?: string, q?: string): Promise<{ items: DevotionalTextItem[] }> {
+    const qs = new URLSearchParams()
+    if (collection) qs.set('collection', collection)
+    if (q) qs.set('q', q)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/public/devotional${suffix}`)
   }
 }

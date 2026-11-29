@@ -114,6 +114,8 @@ export interface SiteSettings {
   navigation_links: NavLinkItem[]
   home_sections: HomeSectionItem[]
   campaign_categories: CampaignCategoryItem[]
+  youth_join_fields?: CustomFieldSchema[]
+  basij_join_fields?: CustomFieldSchema[]
   resolved_header_highlights?: HeaderHighlightItem[]
   custom_css: string
 }
@@ -128,6 +130,8 @@ export interface PublicUser {
   is_basij_member?: boolean
   youth_track?: string | null
   basij_unit?: string | null
+  youth_form_answers?: Record<string, string>
+  basij_form_answers?: Record<string, string>
   is_active: boolean
   created_at: string
 }
@@ -343,4 +347,46 @@ export interface HomeBundle {
   figures: MosqueFigureItem[]
   daily_hadith: HadithItem | null
   zikr_count: number
+}
+
+export interface DevotionalTextItem {
+  id: string
+  collection: 'nahj' | 'sahifa' | 'mafatih'
+  category: string
+  title: string
+  text_ar: string
+  text_fa: string
+  source: string
+  order: number
+}
+
+export interface TransparencySummary {
+  total_paid_toman: number
+  donations_total_toman: number
+  events_total_toman: number
+  total_transactions_count: number
+}
+
+export interface TransparencyItem {
+  id: string
+  tracking_code: string
+  purpose: 'donation' | 'event'
+  target_title: string
+  amount_toman: number
+  display_name: string
+  masked_mobile: string
+  method: string
+  is_anonymous_public: boolean
+  created_at: string
+}
+
+export interface SubmissionItem {
+  id: string
+  tracking_code: string
+  type: string
+  subject: string
+  message: string
+  status: string
+  admin_note: string
+  created_at: string
 }

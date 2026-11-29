@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { Calendar, Lock, MapPin, Users } from 'lucide-vue-next'
 import DynamicEventForm from '../components/DynamicEventForm.vue'
+import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import type { EventItem } from '../types'
 import { eventCategoryLabel, formatNumberFa, formatToman, resolveMediaUrl } from '../utils/format'
@@ -65,6 +66,9 @@ onMounted(fetchEvent)
         </div>
 
         <div class="desc">{{ event.description }}</div>
+        <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-color)">
+          <ShareBar :title="event.title" :summary="event.summary" />
+        </div>
       </div>
 
       <DynamicEventForm :event="event" @registered="fetchEvent" />

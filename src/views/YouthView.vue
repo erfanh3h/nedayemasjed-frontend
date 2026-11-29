@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Calendar, Clock, Sparkles, User, Users } from 'lucide-vue-next'
 import ProgramEnrollModal from '../components/ProgramEnrollModal.vue'
+import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import type { EventItem, YouthProgramItem } from '../types'
 import { formatNumberFa, resolveMediaUrl } from '../utils/format'
@@ -39,9 +40,12 @@ onMounted(async () => {
       <span class="badge badge-accent"><Sparkles :size="13" /> ویژه رده سنی {{ config.age_range }}</span>
       <h1 style="margin: 10px 0 8px">{{ config.title }}</h1>
       <p class="muted" style="max-width: 62ch; margin: 0 0 18px">{{ config.subtitle }}</p>
-      <div style="display: flex; gap: 10px; flex-wrap: wrap">
-        <RouterLink to="/events" class="btn btn-primary">ثبت‌نام اردو و کلاس‌ها</RouterLink>
-        <RouterLink to="/contact" class="btn btn-accent">پیشنهاد برنامه نوجوانانه</RouterLink>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between">
+        <div style="display: flex; gap: 10px; flex-wrap: wrap">
+          <RouterLink to="/events" class="btn btn-primary">ثبت‌نام اردو و کلاس‌ها</RouterLink>
+          <RouterLink to="/contact" class="btn btn-accent">پیشنهاد برنامه نوجوانانه</RouterLink>
+        </div>
+        <ShareBar :title="config.title" :summary="config.subtitle" />
       </div>
     </div>
 

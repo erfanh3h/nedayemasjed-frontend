@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Calendar, Clock, HeartHandshake, Shield, User, Users } from 'lucide-vue-next'
 import ProgramEnrollModal from '../components/ProgramEnrollModal.vue'
+import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import type { BasijProgramItem, CampaignItem, EventItem } from '../types'
 import { formatNumberFa, formatToman, resolveMediaUrl } from '../utils/format'
@@ -41,9 +42,12 @@ onMounted(async () => {
       <span class="badge"><Shield :size="13" /> قرارگاه فرهنگی، جهادی و اجتماعی محله</span>
       <h1 style="margin: 10px 0 8px">{{ config.title }}</h1>
       <p class="muted" style="max-width: 64ch; margin: 0 0 18px">{{ config.subtitle }}</p>
-      <div style="display: flex; gap: 10px; flex-wrap: wrap">
-        <RouterLink to="/events" class="btn btn-primary">ثبت‌نام اردو و مراسمات</RouterLink>
-        <RouterLink to="/donations" class="btn btn-accent">کمک مومنانه و جهادی</RouterLink>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between">
+        <div style="display: flex; gap: 10px; flex-wrap: wrap">
+          <RouterLink to="/events" class="btn btn-primary">ثبت‌نام اردو و مراسمات</RouterLink>
+          <RouterLink to="/donations" class="btn btn-accent">کمک مومنانه و جهادی</RouterLink>
+        </div>
+        <ShareBar :title="config.title" :summary="config.subtitle" />
       </div>
     </div>
 

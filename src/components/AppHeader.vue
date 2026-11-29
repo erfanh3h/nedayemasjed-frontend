@@ -7,7 +7,6 @@ import { resolveMediaUrl } from '../utils/format'
 
 const route = useRoute()
 const mobileOpen = ref(false)
-const hideAnnouncement = ref(false)
 
 watch(
   () => route.fullPath,
@@ -30,19 +29,6 @@ const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !
 
 <template>
   <header class="site-header">
-    <!-- Top Announcement Strip (no Eitaa 'مشاهده' link) -->
-    <div
-      v-if="!hideAnnouncement && appStore.settings?.theme?.announcement_enabled && appStore.settings?.theme?.announcement_text"
-      class="announcement-bar"
-    >
-      <div class="container announcement-inner">
-        <span class="announcement-text">{{ appStore.settings.theme.announcement_text }}</span>
-        <button class="close-ann" aria-label="بستن اطلاعیه" @click="hideAnnouncement = true">
-          <X :size="14" />
-        </button>
-      </div>
-    </div>
-
     <!-- Main Navbar -->
     <div class="container nav-inner">
       <div class="nav-right-group">
@@ -85,15 +71,15 @@ const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !
         </button>
 
         <template v-if="appStore.user">
-          <RouterLink to="/profile" class="btn btn-primary btn-sm">
+          <RouterLink to="/profile" class="btn btn-primary btn-sm user-profile-btn" :title="appStore.user.full_name">
             <User :size="15" />
-            <span>{{ appStore.user.full_name }}</span>
+            <span class="user-name-text">{{ appStore.user.full_name }}</span>
           </RouterLink>
           <button class="icon-btn" title="خروج از حساب" @click="appStore.logout()">
             <LogOut :size="16" />
           </button>
         </template>
-        <RouterLink v-else to="/auth" class="btn btn-primary btn-sm">
+        <RouterLink v-else to="/auth" class="btn btn-primary btn-sm user-profile-btn">
           <User :size="15" />
           <span>ورود / عضویت</span>
         </RouterLink>
@@ -154,50 +140,71 @@ const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !
   border-bottom: 1px solid var(--border-color);
   backdrop-filter: blur(12px);
 }
-.announcement-bar {
-  background: linear-gradient(90deg, var(--primary), #0b5a54);
-  color: #fff;
-  font-size: 0.81rem;
-  padding: 5px 0;
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 64px;
+  max-width: 1360px;
 }
-.announcement-inner { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.close-ann {
-  background: rgba(255, 255, 255, 0.14); border: none; color: #fff;
-  width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; cursor: pointer;
+.nav-right-group { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.brand { display: flex; align-items: center; flex-shrink: 0; }
+.brand-logo { width: 40px; height: 40px; border-radius: 11px; object-fit: cover; box-shadow: var(--shadow-sm); }
+.youth-pill, .basij-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 10px; border-radius: 999px;
+  font-size: 0.81rem; font-weight: 800; transition: all 0.15s; white-space: nowrap; flex-shrink: 0;
 }
-.nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; }
-.nav-right-group { display: flex; align-items: center; gap: 10px; }
-.brand { display: flex; align-items: center; }
-.brand-logo { width: 42px; height: 42px; border-radius: 11px; object-fit: cover; box-shadow: var(--shadow-sm); }
 .youth-pill {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border-radius: 999px;
   background: var(--accent-soft); color: #8c5e04;
   border: 1px solid rgba(212, 168, 71, 0.35);
-  font-size: 0.84rem; font-weight: 800; transition: all 0.15s; white-space: nowrap;
 }
 [data-theme='dark'] .youth-pill { color: var(--accent); }
 .youth-pill:hover, .youth-active {
   background: var(--accent); color: #141108;
 }
 .basij-pill {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border-radius: 999px;
   background: var(--primary-soft); color: var(--primary);
   border: 1px solid rgba(15, 118, 110, 0.35);
-  font-size: 0.84rem; font-weight: 800; transition: all 0.15s; white-space: nowrap;
 }
 .basij-pill:hover, .basij-active {
   background: var(--primary); color: #ffffff;
 }
-.desktop-nav { display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: none; }
-.desktop-nav::-webkit-scrollbar { display: none; }
+.desktop-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
 .nav-link {
-  padding: 7px 10px; border-radius: 9px; font-size: 0.86rem; font-weight: 600;
-  color: var(--text-muted); transition: all 0.15s; white-space: nowrap;
+  padding: 6px 8px;
+  border-radius: 9px;
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: all 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .nav-link:hover, .nav-active { color: var(--primary); background: var(--primary-soft); }
-.header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.user-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.user-name-text {
+  max-width: 115px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .icon-btn {
   width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border-color);
   background: transparent; color: var(--text-main); display: grid; place-items: center; cursor: pointer;
@@ -228,7 +235,7 @@ const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !
 .mobile-links { display: flex; flex-direction: column; gap: 6px; }
 .mobile-link { padding: 10px 12px; border-radius: 10px; font-weight: 600; }
 .mobile-link:hover, .mobile-active { background: var(--primary-soft); color: var(--primary); }
-@media (max-width: 1060px) {
+@media (max-width: 1240px) {
   .desktop-nav { display: none; }
   .mobile-toggle { display: grid; }
 }
