@@ -215,8 +215,11 @@ export class PublicApi {
     return this.request('/api/public/donations/recent')
   }
 
-  static getMedia(mediaType?: string): Promise<{ items: MediaItem[] }> {
-    const suffix = mediaType ? `?media_type=${encodeURIComponent(mediaType)}` : ''
+  static getMedia(mediaType?: string, category?: string): Promise<{ items: MediaItem[] }> {
+    const qs = new URLSearchParams()
+    if (mediaType) qs.set('media_type', mediaType)
+    if (category) qs.set('category', category)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/media${suffix}`)
   }
 

@@ -10,6 +10,7 @@ defineOptions({ name: 'MediaGalleryView' })
 const items = ref<MediaItem[]>([])
 const loading = ref(true)
 const mediaType = ref('')
+const categoryFilter = ref('')
 const lightboxItem = ref<MediaItem | null>(null)
 
 const filters = [
@@ -20,17 +21,31 @@ const filters = [
   { key: 'document', label: 'جزوات و اسناد' },
 ]
 
+const categoryFilters = [
+  { key: '', label: 'همه دسته‌ها' },
+  { key: 'gallery', label: 'گالری تصاویر' },
+  { key: 'speech', label: 'سخنرانی و صوت' },
+  { key: 'quran', label: 'تلاوت و قرآنی' },
+  { key: 'maddahi', label: 'مداحی و روضه' },
+  { key: 'youth', label: 'نوجوانان' },
+  { key: 'basij', label: 'بسیج' },
+  { key: 'video_report', label: 'گزارش ویدئویی' },
+  { key: 'document', label: 'سند و جزوه' },
+  { key: 'banner', label: 'بنر و پوستر' },
+  { key: 'general', label: 'عمومی' },
+]
+
 async function loadMedia() {
   loading.value = true
   try {
-    const res = await PublicApi.getMedia(mediaType.value || undefined)
+    const res = await PublicApi.getMedia(mediaType.value || undefined, categoryFilter.value || undefined)
     items.value = res.items
   } finally {
     loading.value = false
   }
 }
 
-watch(mediaType, loadMedia)
+watch([mediaType, categoryFilter], loadMedia)
 onMounted(loadMedia)
 </script>
 
@@ -43,7 +58,7 @@ onMounted(loadMedia)
       </div>
     </div>
 
-    <div class="card" style="margin-bottom: 20px">
+    <div class="card" style="margin-bottom: 20px; display: flex; flex-direction: column; gap: 10px">
       <div class="filter-pills">
         <button
           v-for="f in filters"
@@ -53,6 +68,17 @@ onMounted(loadMedia)
           @click="mediaType = f.key"
         >
           {{ f.label }}
+        </button>
+      </div>
+      <div class="filter-pills">
+        <button
+          v-for="cat in categoryFilters"
+          :key="cat.key"
+          class="pill-btn"
+          :class="{ active: categoryFilter === cat.key }"
+          @click="categoryFilter = cat.key"
+        >
+          {{ cat.label }}
         </button>
       </div>
     </div>
