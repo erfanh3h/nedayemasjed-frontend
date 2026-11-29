@@ -1,0 +1,24 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+const router = createRouter({
+  history: createWebHistory('/'),
+  scrollBehavior() {
+    return { top: 0 }
+  },
+  routes: [
+    { path: '/', name: 'home', component: () => import('../views/HomeView.vue') },
+    { path: '/news', name: 'news', component: () => import('../views/NewsListView.vue') },
+    { path: '/news/:slug', name: 'news-detail', component: () => import('../views/NewsDetailView.vue') },
+    { path: '/events', name: 'events', component: () => import('../views/EventsListView.vue') },
+    { path: '/events/:slug', name: 'event-detail', component: () => import('../views/EventDetailView.vue') },
+    { path: '/donations', name: 'donations', component: () => import('../views/DonationsView.vue') },
+    { path: '/media', name: 'media', component: () => import('../views/MediaGalleryView.vue') },
+    { path: '/contact', name: 'contact', component: () => import('../views/ContactView.vue') },
+    { path: '/track', name: 'track', component: () => import('../views/ContactView.vue') },
+    { path: '/auth', name: 'auth', component: () => import('../views/AuthView.vue') },
+    { path: '/profile', name: 'profile', component: () => import('../views/ProfileView.vue') },
+    { path: '/payment/callback', name: 'payment-callback', component: () => import('../views/PaymentCallbackView.vue') },
+  ],
+})
+
+export default router

@@ -1,0 +1,191 @@
+import type {
+  CampaignItem,
+  EventItem,
+  EventRegistrationItem,
+  HomeBundle,
+  MediaItem,
+  PaymentItem,
+  PostItem,
+  PublicUser,
+  SiteSettings,
+} from '../types'
+
+const TOKEN_KEY = 'nedayemasjed_user_token'
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+
+export class PublicApi {
+  static getToken(): string | null {
+    return localStorage.getItem(TOKEN_KEY)
+  }
+
+  static setToken(token: string | null): void {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token)
+    } else {
+      localStorage.removeItem(TOKEN_KEY)
+    }
+  }
+
+  private static async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(options.headers as Record<string, string>),
+    }
+    const token = this.getToken()
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`
+    }
+
+    const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      const msg = typeof data?.detail === 'string' ? data.detail : 'خطا در ارتباط با سرور'
+      throw new Error(msg)
+    }
+    return data as T
+  }
+
+  static getHome(): Promise<HomeBundle> {
+    return this.request<HomeBundle>('/api/public/home')
+  }
+
+  static getSettings(): Promise<SiteSettings> {
+    return this.request<SiteSettings>('/api/public/settings')
+  }
+
+  static getPosts(params: { category?: string; q?: string } = {}): Promise<{ items: PostItem[]; total: number }> {
+    const qs = new URLSearchParams()
+    if (params.category) qs.set('category', params.category)
+    if (params.q) qs.set('q', params.q)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return this.request(`/api/public/posts${suffix}`)
+  }
+
+  static getPost(slugOrId: string): Promise<PostItem> {
+    return this.request(`/api/public/posts/${encodeURIComponent(slugOrId)}`)
+  }
+
+  static getEvents(category?: string): Promise<{ items: EventItem[] }> {
+    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+    return this.request(`/api/public/events${suffix}`)
+  }
+
+  static getEvent(slugOrId: string): Promise<EventItem> {
+    return this.request(`/api/public/events/${encodeURIComponent(slugOrId)}`)
+  }
+
+  static registerEvent(
+    slugOrId: string,
+    body: {
+      guest_name?: string
+      guest_mobile?: string
+      note?: string
+      answers?: Record<string, unknown>
+    },
+  ): Promise<{ registration: EventRegistrationItem; requires_payment: boolean }> {
+    return this.request(`/api/public/events/${encodeURIComponent(slugOrId)}/register`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  static getCampaigns(): Promise<{ items: CampaignItem[] }> {
+    return this.request('/api/public/campaigns')
+  }
+
+  static getRecentDonations(): Promise<{
+    items: Array<{ id: string; donor_name: string; target_title: string; amount_toman: number; verified_at: string }>
+  }> {
+    return this.request('/api/public/donations/recent')
+  }
+
+  static getMedia(mediaType?: string): Promise<{ items: MediaItem[] }> {
+    const suffix = mediaType ? `?media_type=${encodeURIComponent(mediaType)}` : ''
+    return this.request(`/api/public/media${suffix}`)
+  }
+
+  static createSubmission(body: {
+    type: 'contact' | 'prayer' | 'volunteer' | 'suggestion'
+    subject: string
+    message: string
+    guest_name?: string
+    guest_mobile?: string
+  }): Promise<{ submission: { tracking_code: string } }> {
+    return this.request('/api/public/submissions', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  static trackCode(code: string): Promise<Record<string, unknown>> {
+    return this.request(`/api/public/track/${encodeURIComponent(code)}`)
+  }
+
+  // Payments
+  static initiatePayment(body: {
+    purpose: 'donation' | 'event'
+    target_id: string
+    amount_toman: number
+    description?: string
+    guest_name?: string
+    guest_mobile?: string
+    is_anonymous_public?: boolean
+    callback_url?: string
+  }): Promise<{ payment: PaymentItem; gateway: string; authority: string; payment_url: string }> {
+    return this.request('/api/payments/initiate', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  static verifyPayment(authority: string, status: 'OK' | 'NOK'): Promise<{ payment: PaymentItem; already_verified: boolean }> {
+    return this.request('/api/payments/verify', {
+      method: 'POST',
+      body: JSON.stringify({ authority, status }),
+    })
+  }
+
+  static getSandboxPayment(authority: string): Promise<{ payment: PaymentItem }> {
+    return this.request(`/api/payments/sandbox/${encodeURIComponent(authority)}`)
+  }
+
+  // Auth
+  static register(body: { full_name: string; mobile: string; password: string; email?: string }): Promise<{
+    access_token: string
+    user: PublicUser
+  }> {
+    return this.request('/api/auth/register', { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  static login(body: { mobile: string; password: string }): Promise<{ access_token: string; user: PublicUser }> {
+    return this.request('/api/auth/login', { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  static requestOtp(mobile: string): Promise<{ sent: boolean; expires_in_seconds: number; sandbox_code?: string }> {
+    return this.request('/api/auth/otp/request', { method: 'POST', body: JSON.stringify({ mobile }) })
+  }
+
+  static verifyOtp(body: { mobile: string; code: string; full_name?: string }): Promise<{
+    access_token: string
+    user: PublicUser
+  }> {
+    return this.request('/api/auth/otp/verify', { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  static getMe(): Promise<{ user: PublicUser }> {
+    return this.request('/api/auth/me')
+  }
+
+  static updateMe(body: { full_name?: string; email?: string }): Promise<{ user: PublicUser }> {
+    return this.request('/api/auth/me', { method: 'PUT', body: JSON.stringify(body) })
+  }
+
+  static getMyRegistrations(): Promise<{ items: EventRegistrationItem[] }> {
+    return this.request('/api/auth/me/registrations')
+  }
+
+  static getMyPayments(): Promise<{ items: PaymentItem[] }> {
+    return this.request('/api/auth/me/payments')
+  }
+}
