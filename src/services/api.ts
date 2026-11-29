@@ -16,8 +16,7 @@ import type {
   QuranSurahMeta,
   SiteSettings,
   SubmissionItem,
-  TransparencyItem,
-  TransparencySummary,
+  TransparencyReport,
   YouthProgramItem,
 } from '../types'
 
@@ -294,13 +293,11 @@ export class PublicApi {
     return this.request('/api/auth/me/faqs')
   }
 
-  static getTransparency(params: { purpose?: string; q?: string } = {}): Promise<{
-    summary: TransparencySummary
-    items: TransparencyItem[]
-  }> {
+  static getTransparency(params: { purpose?: string; from_date?: string; to_date?: string } = {}): Promise<TransparencyReport> {
     const qs = new URLSearchParams()
     if (params.purpose) qs.set('purpose', params.purpose)
-    if (params.q) qs.set('q', params.q)
+    if (params.from_date) qs.set('from_date', params.from_date)
+    if (params.to_date) qs.set('to_date', params.to_date)
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/transparency${suffix}`)
   }

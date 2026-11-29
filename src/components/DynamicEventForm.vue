@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { CheckCircle2, Copy, CreditCard, Lock, Upload, UserCheck, UserPlus } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
+import PersianDatePicker from './PersianDatePicker.vue'
 import { appStore } from '../stores/appStore'
 import type { EventItem, EventRegistrationItem, PaymentItem } from '../types'
 import { formatToman, resolveMediaUrl } from '../utils/format'
@@ -21,6 +22,14 @@ const guestMobile = ref('')
 const note = ref('')
 const answers = reactive<Record<string, unknown>>({})
 const uploadingField = ref<string | null>(null)
+
+function isDateField(field: { field_type: string; name: string; label: string }) {
+  if (field.field_type === 'date') return true
+  if (field.field_type === 'text') {
+    return /تاریخ|تولد|date|birth/i.test(`${field.name} ${field.label}`)
+  }
+  return false
+}
 
 const paymentMethod = ref<'card_transfer' | 'gateway'>('card_transfer')
 const receiptFile = ref<File | null>(null)
@@ -241,6 +250,13 @@ async function handleSubmit() {
           </div>
         </div>
 
+        <PersianDatePicker
+          v-else-if="isDateField(field)"
+          :model-value="String(answers[field.name] ?? '')"
+          @update:model-value="answers[field.name] = $event"
+          :required="field.required"
+          :placeholder="field.placeholder || 'انتخاب تاریخ شمسی...'"
+        />
         <input
           v-else
           v-model="answers[field.name]"

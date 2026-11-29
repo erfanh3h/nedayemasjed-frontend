@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Copy } from 'lucide-vue-next'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type {
@@ -30,6 +31,14 @@ const enrollments = ref<ProgramEnrollmentItem[]>([])
 const submissions = ref<SubmissionItem[]>([])
 const faqs = ref<FaqItem[]>([])
 const saving = ref(false)
+
+function isDateField(fld: { field_type: string; name: string; label: string }) {
+  if (fld.field_type === 'date') return true
+  if (fld.field_type === 'text') {
+    return /تاریخ|تولد|date|birth/i.test(`${fld.name} ${fld.label}`)
+  }
+  return false
+}
 
 const youthJoinFields = computed<CustomFieldSchema[]>(() => appStore.settings?.youth_join_fields || [])
 const basijJoinFields = computed<CustomFieldSchema[]>(() => appStore.settings?.basij_join_fields || [])
@@ -133,6 +142,7 @@ async function saveProfile() {
                     <option v-for="opt in fld.options" :key="opt" :value="opt">{{ opt }}</option>
                   </select>
                   <textarea v-else-if="fld.field_type === 'textarea'" v-model="youthAnswers[fld.name]" class="textarea" rows="2" />
+                  <PersianDatePicker v-else-if="isDateField(fld)" v-model="youthAnswers[fld.name]" placeholder="انتخاب تاریخ شمسی..." />
                   <input v-else v-model="youthAnswers[fld.name]" :type="fld.field_type === 'number' ? 'number' : 'text'" class="input" />
                 </div>
               </template>
@@ -156,6 +166,7 @@ async function saveProfile() {
                     <option v-for="opt in fld.options" :key="opt" :value="opt">{{ opt }}</option>
                   </select>
                   <textarea v-else-if="fld.field_type === 'textarea'" v-model="basijAnswers[fld.name]" class="textarea" rows="2" />
+                  <PersianDatePicker v-else-if="isDateField(fld)" v-model="basijAnswers[fld.name]" placeholder="انتخاب تاریخ شمسی..." />
                   <input v-else v-model="basijAnswers[fld.name]" :type="fld.field_type === 'number' ? 'number' : 'text'" class="input" />
                 </div>
               </template>

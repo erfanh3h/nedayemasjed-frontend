@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
+import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { appStore } from '../stores/appStore'
 import type { HomeBundle } from '../types'
 import {
@@ -31,13 +32,19 @@ defineOptions({ name: 'HomeView' })
 
 const PROVINCE_KEY = 'nedayemasjed_province_id'
 const selectedProvinceId = ref<string>(localStorage.getItem(PROVINCE_KEY) || 'qom')
+const todayIso = new Date().toISOString().slice(0, 10)
+const selectedPrayerDateIso = ref<string>(todayIso)
 const loading = ref(true)
 const loadError = ref('')
 const bundle = ref<HomeBundle | null>(null)
 const zikrCount = ref(0)
 const zikrBusy = ref(false)
 
-const prayerData = computed(() => calculateIranPrayerTimes(selectedProvinceId.value))
+const prayerData = computed(() => {
+  const iso = selectedPrayerDateIso.value
+  const d = iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date()
+  return calculateIranPrayerTimes(selectedProvinceId.value, d)
+})
 
 const prayerItems = computed(() => {
   const p = prayerData.value
@@ -233,6 +240,13 @@ onActivated(() => {
             </div>
 
             <div class="province-picker">
+              <PersianDatePicker
+                v-model="selectedPrayerDateIso"
+                mode="iso"
+                compact
+                :clearable="false"
+                placeholder="انتخاب تاریخ شمسی"
+              />
               <label for="prov-select" class="muted small">افق استان:</label>
               <select
                 id="prov-select"
@@ -745,7 +759,8 @@ onActivated(() => {
 .province-picker {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .province-select {
