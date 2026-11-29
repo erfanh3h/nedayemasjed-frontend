@@ -5,10 +5,14 @@ import type {
   FaqItem,
   HomeBundle,
   MediaItem,
+  MosqueFigureItem,
   PaymentItem,
   PostItem,
   PublicUser,
+  QuranSurahDetail,
+  QuranSurahMeta,
   SiteSettings,
+  YouthProgramItem,
 } from '../types'
 
 const TOKEN_KEY = 'nedayemasjed_user_token'
@@ -119,6 +123,28 @@ export class PublicApi {
 
   static askFaq(body: { question: string; category?: string; guest_name?: string; guest_mobile?: string }): Promise<{ faq: FaqItem }> {
     return this.request('/api/public/faqs/ask', { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  static getFigures(): Promise<{ items: MosqueFigureItem[] }> {
+    return this.request('/api/public/figures')
+  }
+
+  static getYouth(category?: string): Promise<{
+    config: { enabled: boolean; title: string; subtitle: string; age_range: string }
+    programs: YouthProgramItem[]
+    events: EventItem[]
+  }> {
+    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+    return this.request(`/api/public/youth${suffix}`)
+  }
+
+  static getQuranSurahs(): Promise<{ items: QuranSurahMeta[] }> {
+    return this.request('/api/public/quran/surahs')
+  }
+
+  static getQuranSurah(surahNumber: number, edition?: string): Promise<QuranSurahDetail> {
+    const suffix = edition ? `?edition=${encodeURIComponent(edition)}` : ''
+    return this.request(`/api/public/quran/surah/${surahNumber}${suffix}`)
   }
 
   static getRecentDonations(): Promise<{

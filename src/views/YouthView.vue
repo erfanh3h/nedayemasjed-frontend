@@ -1,0 +1,115 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { Calendar, Clock, Sparkles, User, Users } from 'lucide-vue-next'
+import { PublicApi } from '../services/api'
+import type { EventItem, YouthProgramItem } from '../types'
+import { formatNumberFa, resolveMediaUrl } from '../utils/format'
+
+defineOptions({ name: 'YouthView' })
+
+const loading = ref(true)
+const config = ref({ enabled: true, title: 'باشگاه فرهنگی و معرفتی نوجوانان', subtitle: '', age_range: '۱۲ تا ۱۸ سال' })
+const programs = ref<YouthProgramItem[]>([])
+const events = ref<EventItem[]>([])
+const selectedCategory = ref('')
+
+const categories = computed(() => Array.from(new Set(programs.value.map((p) => p.category))))
+const filteredPrograms = computed(() =>
+  selectedCategory.value ? programs.value.filter((p) => p.category === selectedCategory.value) : programs.value,
+)
+
+onMounted(async () => {
+  try {
+    const res = await PublicApi.getYouth()
+    config.value = res.config
+    programs.value = res.programs
+    events.value = res.events
+  } finally {
+    loading.value = false
+  }
+})
+</script>
+
+<template>
+  <div class="container section">
+    <div class="card youth-hero">
+      <span class="badge badge-accent"><Sparkles :size="13" /> ویژه رده سنی {{ config.age_range }}</span>
+      <h1 style="margin: 10px 0 8px">{{ config.title }}</h1>
+      <p class="muted" style="max-width: 62ch; margin: 0 0 18px">{{ config.subtitle }}</p>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <RouterLink to="/events" class="btn btn-primary">ثبت‌نام اردو و کلاس‌ها</RouterLink>
+        <RouterLink to="/contact" class="btn btn-accent">پیشنهاد برنامه نوجوانانه</RouterLink>
+      </div>
+    </div>
+
+    <div class="card" style="margin-block: 20px" v-if="categories.length">
+      <div class="filter-pills">
+        <button class="pill-btn" :class="{ active: selectedCategory === '' }" @click="selectedCategory = ''">همه برنامه‌ها</button>
+        <button
+          v-for="cat in categories"
+          :key="cat"
+          class="pill-btn"
+          :class="{ active: selectedCategory === cat }"
+          @click="selectedCategory = cat"
+        >
+          {{ cat }}
+        </button>
+      </div>
+    </div>
+
+    <div v-if="loading" class="grid grid-3">
+      <div class="skeleton" style="height: 220px" />
+      <div class="skeleton" style="height: 220px" />
+      <div class="skeleton" style="height: 220px" />
+    </div>
+
+    <div v-else class="grid grid-3">
+      <div v-for="p in filteredPrograms" :key="p.id" class="card card-interactive prog-card">
+        <img v-if="p.cover_image_url" :src="resolveMediaUrl(p.cover_image_url)" :alt="p.title" class="thumb" />
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <span class="badge">{{ p.category }}</span>
+          <span v-if="p.badge" class="badge badge-accent">{{ p.badge }}</span>
+        </div>
+        <h3 style="margin: 4px 0">{{ p.title }}</h3>
+        <p class="muted">{{ p.description }}</p>
+        <div class="prog-meta">
+          <span v-if="p.schedule"><Clock :size="14" /> {{ p.schedule }}</span>
+          <span v-if="p.mentor_name"><User :size="14" /> {{ p.mentor_name }}</span>
+        </div>
+        <RouterLink v-if="!p.action_url.startsWith('http')" :to="p.action_url || '/events'" class="btn btn-primary btn-sm">
+          {{ p.action_label || 'مشاهده' }}
+        </RouterLink>
+        <a v-else :href="p.action_url" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+          {{ p.action_label || 'مشاهده' }}
+        </a>
+      </div>
+    </div>
+
+    <div v-if="events.length" style="margin-top: 34px">
+      <h2 class="section-title" style="margin-bottom: 16px">رویدادها و کلاس‌های مرتبط با نوجوانان</h2>
+      <div class="grid grid-2">
+        <RouterLink v-for="evt in events" :key="evt.id" :to="`/events/${evt.slug}`" class="card card-interactive evt-mini">
+          <h3 style="margin: 0">{{ evt.title }}</h3>
+          <p class="muted">{{ evt.summary }}</p>
+          <div class="prog-meta">
+            <span><Calendar :size="14" /> {{ evt.start_at }}</span>
+            <span><Users :size="14" /> {{ formatNumberFa(evt.registered_count) }} ثبت‌نام</span>
+          </div>
+        </RouterLink>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.youth-hero {
+  background: linear-gradient(135deg, var(--bg-card), var(--accent-soft));
+  padding: 30px;
+}
+.prog-card, .evt-mini { display: flex; flex-direction: column; gap: 10px; }
+.thumb { width: 100%; height: 155px; object-fit: cover; border-radius: 12px; }
+.prog-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.83rem; color: var(--text-muted); margin-top: auto; }
+.prog-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.muted { color: var(--text-muted); margin: 0; font-size: 0.9rem; }
+</style>

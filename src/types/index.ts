@@ -16,10 +16,11 @@ export interface HomeSectionItem {
     | 'quick_donations'
     | 'upcoming_events'
     | 'latest_news'
+    | 'mosque_figures'
+    | 'hadith_daily'
     | 'media_showcase'
     | 'zikr_counter'
     | 'qa_highlights'
-    | 'eitaa_banner'
     | 'custom_banner'
   title: string
   subtitle: string
@@ -65,6 +66,7 @@ export interface SiteSettings {
   contact: {
     address: string
     phone: string
+    mobile: string
     email: string
     eitaa_id: string
     eitaa_channel_url: string
@@ -97,6 +99,14 @@ export interface SiteSettings {
     zikr_title: string
     zikr_phrase: string
     zikr_goal: number
+    quran_enabled: boolean
+    quran_translation: 'fa.makarem' | 'fa.ansarian'
+    quran_default_surah: number
+    quran_show_audio: boolean
+    youth_enabled: boolean
+    youth_title: string
+    youth_subtitle: string
+    youth_age_range: string
   }
   navigation_links: NavLinkItem[]
   home_sections: HomeSectionItem[]
@@ -234,6 +244,59 @@ export interface EventRegistrationItem {
   created_at: string
 }
 
+export interface MosqueFigureItem {
+  id: string
+  full_name: string
+  role_title: string
+  bio: string
+  photo_url: string
+  phone: string
+  mobile: string
+  eitaa_id: string
+  office_hours: string
+}
+
+export interface YouthProgramItem {
+  id: string
+  title: string
+  category: string
+  description: string
+  schedule: string
+  mentor_name: string
+  badge: string
+  cover_image_url: string
+  action_label: string
+  action_url: string
+}
+
+export interface HadithItem {
+  id: string
+  text_ar: string
+  text_fa: string
+  source: string
+}
+
+export interface QuranSurahMeta {
+  number: number
+  name: string
+  persianName: string
+  ayahCount: number
+  revelationType: string
+}
+
+export interface QuranSurahDetail {
+  number: number
+  name: string
+  persianName: string
+  translationEdition: string
+  ayahs: Array<{
+    numberInSurah: number
+    arabic: string
+    translation: string
+    audio: string
+  }>
+}
+
 export interface HomeBundle {
   settings: SiteSettings
   header_highlights: HeaderHighlightItem[]
@@ -242,5 +305,7 @@ export interface HomeBundle {
   campaigns: CampaignItem[]
   media: MediaItem[]
   faqs: FaqItem[]
+  figures: MosqueFigureItem[]
+  daily_hadith: HadithItem | null
   zikr_count: number
 }

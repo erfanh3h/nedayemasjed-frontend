@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { Copy, Search, Send } from 'lucide-vue-next'
+import { onMounted, ref } from 'vue'
+import { Clock, Copy, MapPin, Phone, Search, Send, Smartphone } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
-import { formatJalaliDate, formatToman } from '../utils/format'
+import type { MosqueFigureItem } from '../types'
+import { formatJalaliDate, formatToman, resolveMediaUrl } from '../utils/format'
 
 const type = ref<'contact' | 'prayer' | 'volunteer' | 'suggestion'>('contact')
 const subject = ref('')
@@ -23,6 +24,15 @@ const types = [
 const trackInput = ref('')
 const trackLoading = ref(false)
 const trackResult = ref<Record<string, unknown> | null>(null)
+const figures = ref<MosqueFigureItem[]>([])
+
+onMounted(async () => {
+  try {
+    figures.value = (await PublicApi.getFigures()).items
+  } catch {
+    figures.value = []
+  }
+})
 
 function copyText(text: string) {
   navigator.clipboard.writeText(text)
@@ -147,6 +157,31 @@ async function lookupTracking() {
           <div class="res-row"><span>وضعیت:</span><span class="badge badge-success">{{ trackResult.status }}</span></div>
           <div v-if="trackResult.ref_id" class="res-row"><span>کد ارجاع بانکی:</span><strong dir="ltr">{{ trackResult.ref_id }}</strong></div>
           <div v-if="trackResult.created_at" class="res-row"><span>تاریخ:</span><span>{{ formatJalaliDate(String(trackResult.created_at)) }}</span></div>
+        </div>
+
+        <div class="contact-box" style="margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border-color)">
+          <h3 style="margin: 0 0 10px; font-size: 1.05rem">نشانی و تلفن‌های تماس مسجد</h3>
+          <div class="res-row"><span style="display: flex; align-items: center; gap: 6px"><MapPin :size="15" /> {{ appStore.settings?.contact?.address }}</span></div>
+          <div v-if="appStore.settings?.contact?.phone" class="res-row"><span style="display: flex; align-items: center; gap: 6px"><Phone :size="15" /> تلفن:</span><strong dir="ltr">{{ appStore.settings.contact.phone }}</strong></div>
+          <div v-if="appStore.settings?.contact?.mobile" class="res-row"><span style="display: flex; align-items: center; gap: 6px"><Smartphone :size="15" /> موبایل:</span><strong dir="ltr">{{ appStore.settings.contact.mobile }}</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="figures.length" style="margin-top: 32px">
+      <h2 class="section-title" style="margin-bottom: 16px">امام جماعت و مسئولین پاسخگویی مسجد</h2>
+      <div class="grid grid-3">
+        <div v-for="fig in figures" :key="fig.id" class="card">
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px">
+            <img v-if="fig.photo_url" :src="resolveMediaUrl(fig.photo_url)" :alt="fig.full_name" style="width: 48px; height: 48px; border-radius: 12px; object-fit: cover" />
+            <div>
+              <strong>{{ fig.full_name }}</strong>
+              <div><span class="badge">{{ fig.role_title }}</span></div>
+            </div>
+          </div>
+          <p v-if="fig.bio" class="muted">{{ fig.bio }}</p>
+          <div v-if="fig.office_hours" class="muted" style="font-size: 0.82rem"><Clock :size="13" /> {{ fig.office_hours }}</div>
+          <div v-if="fig.mobile || fig.phone" class="muted" dir="ltr" style="font-size: 0.84rem">{{ fig.mobile || fig.phone }}</div>
         </div>
       </div>
     </div>

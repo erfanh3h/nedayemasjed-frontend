@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { LogOut, Menu, Moon, Sparkles, Sun, User, X } from 'lucide-vue-next'
+import { LogOut, Menu, Moon, Sparkles, Sun, User, Users, X } from 'lucide-vue-next'
 import { appStore } from '../stores/appStore'
 import { resolveMediaUrl } from '../utils/format'
 
@@ -24,39 +24,36 @@ const visibleLinks = computed(() => {
 const highlights = computed(() => appStore.settings?.resolved_header_highlights || [])
 const siteName = computed(() => appStore.settings?.site_name || 'ندای مسجد')
 const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
+const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !== false)
 </script>
 
 <template>
   <header class="site-header">
-    <!-- Top Announcement Strip -->
+    <!-- Top Announcement Strip (no Eitaa 'مشاهده' link) -->
     <div
       v-if="!hideAnnouncement && appStore.settings?.theme?.announcement_enabled && appStore.settings?.theme?.announcement_text"
       class="announcement-bar"
     >
       <div class="container announcement-inner">
         <span class="announcement-text">{{ appStore.settings.theme.announcement_text }}</span>
-        <div class="announcement-right">
-          <a
-            v-if="appStore.settings.theme.announcement_link"
-            :href="appStore.settings.theme.announcement_link"
-            target="_blank"
-            rel="noopener"
-            class="announcement-link"
-          >
-            مشاهده ←
-          </a>
-          <button class="close-ann" aria-label="بستن اطلاعیه" @click="hideAnnouncement = true">
-            <X :size="14" />
-          </button>
-        </div>
+        <button class="close-ann" aria-label="بستن اطلاعیه" @click="hideAnnouncement = true">
+          <X :size="14" />
+        </button>
       </div>
     </div>
 
-    <!-- Main Navbar (Clean emblem on top-right without redundant text) -->
+    <!-- Main Navbar -->
     <div class="container nav-inner">
-      <RouterLink to="/" class="brand" :title="siteName">
-        <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
-      </RouterLink>
+      <div class="nav-right-group">
+        <RouterLink to="/" class="brand" :title="siteName">
+          <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
+        </RouterLink>
+
+        <RouterLink v-if="youthEnabled" to="/youth" class="youth-pill" active-class="youth-active">
+          <Users :size="15" />
+          <span>نوجوانان</span>
+        </RouterLink>
+      </div>
 
       <nav class="desktop-nav">
         <template v-for="item in visibleLinks" :key="item.id">
@@ -123,6 +120,9 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
 
     <div v-if="mobileOpen" class="mobile-drawer">
       <div class="container mobile-links">
+        <RouterLink v-if="youthEnabled" to="/youth" class="mobile-link" active-class="mobile-active">
+          بخش ویژه نوجوانان
+        </RouterLink>
         <template v-for="item in visibleLinks" :key="item.id">
           <RouterLink v-if="!item.path.startsWith('http')" :to="item.path" class="mobile-link" active-class="mobile-active">
             {{ item.label }}
@@ -152,22 +152,33 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
   padding: 5px 0;
 }
 .announcement-inner { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.announcement-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.announcement-link { font-weight: 700; color: var(--accent); }
 .close-ann {
   background: rgba(255, 255, 255, 0.14); border: none; color: #fff;
   width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; cursor: pointer;
 }
-.nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 64px; }
+.nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; }
+.nav-right-group { display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; }
 .brand-logo { width: 42px; height: 42px; border-radius: 11px; object-fit: cover; box-shadow: var(--shadow-sm); }
-.desktop-nav { display: flex; align-items: center; gap: 4px; }
+.youth-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px;
+  background: var(--accent-soft); color: #8c5e04;
+  border: 1px solid rgba(212, 168, 71, 0.35);
+  font-size: 0.84rem; font-weight: 800; transition: all 0.15s; white-space: nowrap;
+}
+[data-theme='dark'] .youth-pill { color: var(--accent); }
+.youth-pill:hover, .youth-active {
+  background: var(--accent); color: #141108;
+}
+.desktop-nav { display: flex; align-items: center; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+.desktop-nav::-webkit-scrollbar { display: none; }
 .nav-link {
-  padding: 7px 11px; border-radius: 9px; font-size: 0.88rem; font-weight: 600;
+  padding: 7px 10px; border-radius: 9px; font-size: 0.86rem; font-weight: 600;
   color: var(--text-muted); transition: all 0.15s; white-space: nowrap;
 }
 .nav-link:hover, .nav-active { color: var(--primary); background: var(--primary-soft); }
-.header-actions { display: flex; align-items: center; gap: 8px; }
+.header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .icon-btn {
   width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border-color);
   background: transparent; color: var(--text-main); display: grid; place-items: center; cursor: pointer;
@@ -175,11 +186,7 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
 .icon-btn:hover { background: var(--bg-subtle); }
 .mobile-toggle { display: none; }
 
-.highlights-bar {
-  background: var(--bg-subtle);
-  border-top: 1px solid var(--border-color);
-  padding: 6px 0;
-}
+.highlights-bar { background: var(--bg-subtle); border-top: 1px solid var(--border-color); padding: 6px 0; }
 .highlights-inner { display: flex; align-items: center; gap: 10px; overflow: hidden; }
 .hl-label {
   display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem;
@@ -202,7 +209,7 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
 .mobile-links { display: flex; flex-direction: column; gap: 6px; }
 .mobile-link { padding: 10px 12px; border-radius: 10px; font-weight: 600; }
 .mobile-link:hover, .mobile-active { background: var(--primary-soft); color: var(--primary); }
-@media (max-width: 1020px) {
+@media (max-width: 1060px) {
   .desktop-nav { display: none; }
   .mobile-toggle { display: grid; }
 }

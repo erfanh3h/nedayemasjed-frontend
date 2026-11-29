@@ -15,6 +15,8 @@ export interface CalculatedPrayerTimes {
   maghrib: string
   isha: string
   midnight: string
+  nextPrayerLabel: string
+  nextPrayerCountdown: string
 }
 
 export const IRAN_PROVINCES: IranProvince[] = [
@@ -144,6 +146,21 @@ export function calculateIranPrayerTimes(provinceId = 'qom', date = new Date()):
     day: 'numeric',
   }).format(date)
 
+  // Compute remaining time until next Adhan (using Iran UTC+3:30 wall clock)
+  const utcMinutes = date.getUTCHours() * 60 + date.getUTCMinutes()
+  const iranMinutes = (utcMinutes + 210) % (24 * 60)
+  const schedule = [
+    { label: 'اذان صبح', mins: Math.round(fixHour(fajr) * 60) },
+    { label: 'اذان ظهر', mins: Math.round(fixHour(dhuhr) * 60) },
+    { label: 'اذان مغرب', mins: Math.round(fixHour(maghrib) * 60) },
+  ]
+  let nextItem = schedule.find((s) => s.mins > iranMinutes)
+  let diffMins = nextItem ? nextItem.mins - iranMinutes : 24 * 60 - iranMinutes + schedule[0].mins
+  if (!nextItem) nextItem = schedule[0]
+  const remH = Math.floor(diffMins / 60)
+  const remM = diffMins % 60
+  const nextPrayerCountdown = `${remH} ساعت و ${remM} دقیقه`.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)])
+
   return {
     province,
     jalaliDate,
@@ -154,5 +171,7 @@ export function calculateIranPrayerTimes(provinceId = 'qom', date = new Date()):
     maghrib: formatTimeFa(maghrib),
     isha: formatTimeFa(isha),
     midnight: formatTimeFa(jafariMidnight),
+    nextPrayerLabel: nextItem.label,
+    nextPrayerCountdown,
   }
 }
