@@ -140,7 +140,7 @@ onMounted(loadLedger)
 
 <style scoped>
 .trans-hero {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 10%, var(--bg-card)), var(--bg-card));
+  background: var(--bg-card);
   border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border-color));
   margin-bottom: 20px;
 }

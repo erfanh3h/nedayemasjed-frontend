@@ -7,14 +7,11 @@ import {
   Calendar,
   Clock,
   HeartHandshake,
-  HelpCircle,
   Lock,
   Newspaper,
   Phone,
   Play,
-  Quote,
   Search,
-  Sparkles,
   Users,
 } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
@@ -34,7 +31,6 @@ defineOptions({ name: 'HomeView' })
 
 const PROVINCE_KEY = 'nedayemasjed_province_id'
 const selectedProvinceId = ref<string>(localStorage.getItem(PROVINCE_KEY) || 'qom')
-
 const loading = ref(true)
 const loadError = ref('')
 const bundle = ref<HomeBundle | null>(null)
@@ -42,6 +38,23 @@ const zikrCount = ref(0)
 const zikrBusy = ref(false)
 
 const prayerData = computed(() => calculateIranPrayerTimes(selectedProvinceId.value))
+
+const prayerItems = computed(() => {
+  const p = prayerData.value
+  return [
+    { key: 'fajr', label: 'اذان صبح', time: p.fajr },
+    { key: 'sunrise', label: 'طلوع آفتاب', time: p.sunrise },
+    { key: 'dhuhr', label: 'اذان ظهر', time: p.dhuhr },
+    { key: 'asr', label: 'عصر', time: p.asr },
+    { key: 'maghrib', label: 'اذان مغرب', time: p.maghrib },
+    { key: 'isha', label: 'عشا', time: p.isha },
+    { key: 'midnight', label: 'نیمه‌شب شرعی', time: p.midnight },
+  ]
+})
+
+function isNextPrayer(label: string) {
+  return prayerData.value.nextPrayerLabel === label
+}
 
 function onProvinceChange() {
   localStorage.setItem(PROVINCE_KEY, selectedProvinceId.value)
@@ -59,13 +72,19 @@ function campaignPct(collected: number, goal: number): number {
   return Math.min(100, Math.round((collected / goal) * 100))
 }
 
+const zikrPct = computed(() => {
+  const goal = bundle.value?.settings?.features?.zikr_goal || 10000
+  if (goal <= 0) return 100
+  return Math.min(100, Math.round((zikrCount.value / goal) * 100))
+})
+
 async function sendSalavat(amount = 1) {
   if (zikrBusy.value) return
   zikrBusy.value = true
   try {
     const res = await PublicApi.incrementZikr(amount)
     zikrCount.value = res.count
-    appStore.toast('التماس دعا — ذکر شما ثبت شد.', 'success')
+    appStore.toast('التماس دعا — ذکر شما با موفقیت ثبت شد.', 'success')
   } finally {
     zikrBusy.value = false
   }
@@ -100,121 +119,157 @@ onActivated(() => {
 
 <template>
   <div v-if="loading" class="container section">
-    <div class="skeleton" style="height: 280px; margin-bottom: 24px" />
+    <div class="skeleton" style="height: 320px; margin-bottom: 24px" />
+    <div class="skeleton" style="height: 120px; margin-bottom: 24px" />
     <div class="grid grid-3">
-      <div class="skeleton" style="height: 180px" />
-      <div class="skeleton" style="height: 180px" />
-      <div class="skeleton" style="height: 180px" />
+      <div class="skeleton" style="height: 200px" />
+      <div class="skeleton" style="height: 200px" />
+      <div class="skeleton" style="height: 200px" />
     </div>
   </div>
 
   <div v-else-if="loadError" class="container section">
     <div class="card empty-state">
-      <h3 style="margin-top: 0">ارتباط با سرور برقرار نشد</h3>
+      <h2 style="margin-top: 0">ارتباط با سرور برقرار نشد</h2>
       <p class="muted">{{ loadError }}</p>
-      <button class="btn btn-primary" style="margin-top: 12px" @click="loadHome(1)">تلاش مجدد</button>
+      <button type="button" class="btn btn-primary" style="margin-top: 14px" @click="loadHome(1)">
+        تلاش مجدد
+      </button>
     </div>
   </div>
 
   <div v-else-if="bundle" class="home-wrap">
     <template v-for="sec in orderedSections" :key="sec.id">
-      <!-- 1. HERO -->
+      <!-- 1. ARCHITECTURAL EDITORIAL HERO -->
       <section v-if="sec.type === 'hero'" class="hero-section">
-        <div class="container hero-card">
-          <div class="hero-content">
-            <div class="hero-eyebrow">
-              <Sparkles :size="14" />
-              <span>{{ bundle.settings.site_name }}</span>
+        <div class="container">
+          <div class="hero-shell">
+            <div class="hero-content">
+              <div class="hero-kicker">
+                <span>{{ bundle.settings.site_name }}</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>{{ prayerData.jalaliDate }}</span>
+              </div>
+
+              <h1 class="hero-title">
+                {{ bundle.settings.theme.hero_title || bundle.settings.site_name }}
+              </h1>
+              <p class="hero-subtitle">
+                {{ bundle.settings.theme.hero_subtitle || bundle.settings.site_subtitle }}
+              </p>
+
+              <div class="hero-actions">
+                <RouterLink :to="bundle.settings.theme.hero_cta_link || '/events'" class="btn btn-primary">
+                  <span>{{ bundle.settings.theme.hero_cta_text || 'مشاهده رویدادها' }}</span>
+                  <ArrowLeft :size="16" />
+                </RouterLink>
+                <RouterLink :to="bundle.settings.theme.secondary_cta_link || '/donations'" class="btn btn-outline">
+                  <HeartHandshake :size="17" />
+                  <span>{{ bundle.settings.theme.secondary_cta_text || 'حمایت و نذورات' }}</span>
+                </RouterLink>
+              </div>
+
+              <div class="hero-utility-links">
+                <RouterLink v-if="bundle.settings.features.quran_enabled !== false" to="/quran" class="utility-link">
+                  <BookOpen :size="15" />
+                  <span>قرآن کریم و ادعیه</span>
+                </RouterLink>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <RouterLink to="/track" class="utility-link">
+                  <Search :size="15" />
+                  <span>پیگیری کد ثبت‌نام و نذورات</span>
+                </RouterLink>
+              </div>
             </div>
-            <h1 class="hero-title">{{ bundle.settings.theme.hero_title || bundle.settings.site_name }}</h1>
-            <p class="hero-subtitle">{{ bundle.settings.theme.hero_subtitle || bundle.settings.site_subtitle }}</p>
-            <div class="hero-actions">
-              <RouterLink :to="bundle.settings.theme.hero_cta_link || '/events'" class="btn btn-primary">
-                {{ bundle.settings.theme.hero_cta_text || 'مشاهده رویدادها' }}
-                <ArrowLeft :size="16" />
-              </RouterLink>
-              <RouterLink :to="bundle.settings.theme.secondary_cta_link || '/donations'" class="btn btn-accent">
-                <HeartHandshake :size="17" />
-                {{ bundle.settings.theme.secondary_cta_text || 'حمایت و نذورات' }}
-              </RouterLink>
-              <RouterLink v-if="bundle.settings.features.quran_enabled !== false" to="/quran" class="btn btn-outline">
-                <BookOpen :size="16" />
-                قرآن و ادعیه
-              </RouterLink>
-              <RouterLink to="/track" class="btn btn-outline">
-                <Search :size="16" />
-                پیگیری کد
-              </RouterLink>
+
+            <div class="hero-visual">
+              <img
+                v-if="bundle.settings.theme.hero_image_url"
+                :src="resolveMediaUrl(bundle.settings.theme.hero_image_url)"
+                :alt="bundle.settings.site_name"
+                class="hero-photo"
+              />
+              <div v-else class="hero-emblem-stage">
+                <div class="arch-frame">
+                  <img src="/logo.jpg" :alt="bundle.settings.site_name" class="emblem-img" />
+                </div>
+                <div class="emblem-caption">{{ bundle.settings.site_subtitle }}</div>
+              </div>
             </div>
           </div>
 
-          <div v-if="bundle.settings.theme.hero_image_url" class="hero-media">
-            <img :src="resolveMediaUrl(bundle.settings.theme.hero_image_url)" alt="ندای مسجد" />
-          </div>
-          <div v-else class="hero-spotlight">
-            <img src="/logo.jpg" alt="ندای مسجد" class="spotlight-emblem" />
-            <div class="spotlight-stats">
-              <div class="stat-pill">
-                <strong>{{ formatNumberFa(bundle.events.length) }}</strong>
-                <span>رویداد فعال</span>
-              </div>
-              <div class="stat-pill">
-                <strong>{{ formatNumberFa(bundle.campaigns.length) }}</strong>
-                <span>پویش نذورات</span>
-              </div>
-              <div class="stat-pill">
-                <strong>{{ formatNumberFa(bundle.posts.length) }}</strong>
-                <span>خبر و اطلاعیه</span>
-              </div>
-            </div>
+          <!-- Full-Width Operational Summary Strip (Clean 3-Column Metrics) -->
+          <div class="hero-metrics-strip">
+            <RouterLink to="/events" class="metric-cell">
+              <strong class="tabular">{{ formatNumberFa(bundle.events.length) }}</strong>
+              <span>رویداد و مراسم فعال</span>
+            </RouterLink>
+            <RouterLink to="/donations" class="metric-cell">
+              <strong class="tabular">{{ formatNumberFa(bundle.campaigns.length) }}</strong>
+              <span>پویش نذورات مردمی</span>
+            </RouterLink>
+            <RouterLink to="/news" class="metric-cell">
+              <strong class="tabular">{{ formatNumberFa(bundle.posts.length) }}</strong>
+              <span>خبر و اطلاعیه منتشرشده</span>
+            </RouterLink>
           </div>
         </div>
       </section>
 
-      <!-- 2. REAL ASTRONOMICAL PRAYER TIMES (Default: Qom + User Province Selector + Countdown) -->
+      <!-- 2. ASTRONOMICAL PRAYER TIMES RIBBON -->
       <section v-else-if="sec.type === 'prayer_times'" class="container section-tight">
         <div class="card prayer-card">
           <div class="prayer-head">
             <div class="prayer-title-row">
-              <div class="icon-circle"><Clock :size="18" /></div>
+              <div class="prayer-icon"><Clock :size="18" /></div>
               <div>
-                <h3>{{ sec.title || 'اوقات شرعی امروز' }} — افق {{ prayerData.province.name }}</h3>
-                <span class="muted small">{{ prayerData.jalaliDate }}</span>
+                <h2 class="prayer-heading">{{ sec.title || 'اوقات شرعی امروز' }} — افق {{ prayerData.province.name }}</h2>
+                <div class="meta-inline">
+                  <span>{{ prayerData.jalaliDate }}</span>
+                  <span class="meta-sep" aria-hidden="true">·</span>
+                  <span class="meta-accent">{{ prayerData.nextPrayerCountdown }} تا {{ prayerData.nextPrayerLabel }}</span>
+                </div>
               </div>
             </div>
 
-            <div class="prayer-controls">
-              <span class="badge badge-accent">
-                {{ prayerData.nextPrayerCountdown }} تا {{ prayerData.nextPrayerLabel }}
-              </span>
-              <div class="province-picker">
-                <label for="prov-select" class="muted small">استان:</label>
-                <select id="prov-select" v-model="selectedProvinceId" class="select province-select" @change="onProvinceChange">
-                  <option v-for="p in IRAN_PROVINCES" :key="p.id" :value="p.id">{{ p.name }}</option>
-                </select>
-              </div>
+            <div class="province-picker">
+              <label for="prov-select" class="muted small">افق استان:</label>
+              <select
+                id="prov-select"
+                v-model="selectedProvinceId"
+                class="select province-select"
+                @change="onProvinceChange"
+              >
+                <option v-for="p in IRAN_PROVINCES" :key="p.id" :value="p.id">{{ p.name }}</option>
+              </select>
             </div>
           </div>
+
           <div class="prayer-grid">
-            <div class="prayer-pill"><span>اذان صبح</span><strong>{{ prayerData.fajr }}</strong></div>
-            <div class="prayer-pill"><span>طلوع آفتاب</span><strong>{{ prayerData.sunrise }}</strong></div>
-            <div class="prayer-pill"><span>اذان ظهر</span><strong>{{ prayerData.dhuhr }}</strong></div>
-            <div class="prayer-pill"><span>عصر</span><strong>{{ prayerData.asr }}</strong></div>
-            <div class="prayer-pill"><span>اذان مغرب</span><strong>{{ prayerData.maghrib }}</strong></div>
-            <div class="prayer-pill"><span>عشا</span><strong>{{ prayerData.isha }}</strong></div>
-            <div class="prayer-pill"><span>نیمه‌شب شرعی</span><strong>{{ prayerData.midnight }}</strong></div>
+            <div
+              v-for="item in prayerItems"
+              :key="item.key"
+              class="prayer-tile"
+              :class="{ 'prayer-next': isNextPrayer(item.label) }"
+            >
+              <span class="prayer-name">{{ item.label }}</span>
+              <strong class="prayer-time tabular">{{ item.time }}</strong>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- 3. DAILY HADITH (کلام نور) -->
+      <!-- 3. DAILY HADITH (EDITORIAL PULL-QUOTE) -->
       <section v-else-if="sec.type === 'hadith_daily' && bundle.daily_hadith" class="container section-tight">
-        <div class="card hadith-card">
-          <div class="hadith-head">
-            <span class="badge"><Quote :size="13" /> {{ sec.title || 'کلام نور' }}</span>
-            <span class="muted small">{{ bundle.daily_hadith.source }}</span>
+        <div class="hadith-editorial">
+          <div class="meta-inline" style="justify-content: center; margin-bottom: 10px">
+            <span class="meta-cat">{{ sec.title || 'کلام نور' }}</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>{{ bundle.daily_hadith.source }}</span>
           </div>
-          <p v-if="bundle.daily_hadith.text_ar" class="hadith-ar">{{ bundle.daily_hadith.text_ar }}</p>
+          <p v-if="bundle.daily_hadith.text_ar" class="hadith-ar arabic-text">
+            {{ bundle.daily_hadith.text_ar }}
+          </p>
           <p class="hadith-fa">«{{ bundle.daily_hadith.text_fa }}»</p>
         </div>
       </section>
@@ -226,17 +281,22 @@ onActivated(() => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/donations" class="btn btn-outline btn-sm">همه پویش‌ها ←</RouterLink>
+          <RouterLink to="/donations" class="btn btn-outline btn-sm">
+            <span>همه پویش‌ها</span>
+            <ArrowLeft :size="14" />
+          </RouterLink>
         </div>
 
         <div class="grid grid-3">
-          <div v-for="camp in bundle.campaigns.slice(0, sec.limit || 3)" :key="camp.id" class="card card-interactive camp-card">
-            <div class="card-top-badges">
-              <span class="badge">{{ camp.category }}</span>
-              <span class="badge badge-accent">{{ campaignPct(camp.collected_amount_toman, camp.goal_amount_toman) }}٪ تکمیل</span>
+          <div v-for="camp in bundle.campaigns.slice(0, sec.limit || 3)" :key="camp.id" class="card camp-card">
+            <div class="meta-inline">
+              <span class="meta-cat">{{ camp.category }}</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span class="meta-accent tabular">{{ campaignPct(camp.collected_amount_toman, camp.goal_amount_toman) }}٪ تحقق</span>
             </div>
-            <h3>{{ camp.title }}</h3>
-            <p class="muted">{{ camp.description }}</p>
+            <h3 class="card-h3">{{ camp.title }}</h3>
+            <p class="muted card-body-text">{{ camp.description }}</p>
+
             <div class="progress-wrap">
               <div class="progress-track">
                 <div
@@ -244,14 +304,15 @@ onActivated(() => {
                   :style="{ width: `${campaignPct(camp.collected_amount_toman, camp.goal_amount_toman)}%` }"
                 />
               </div>
-              <div class="progress-meta">
-                <span>جمع‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
+              <div class="progress-meta tabular">
+                <span>جمع‌آوری‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
                 <span v-if="camp.goal_amount_toman > 0">هدف: {{ formatToman(camp.goal_amount_toman) }}</span>
               </div>
             </div>
-            <RouterLink :to="`/donations?campaign=${camp.slug}`" class="btn btn-primary">
-              <HeartHandshake :size="17" />
-              مشارکت آنلاین
+
+            <RouterLink :to="`/donations?campaign=${camp.slug}`" class="btn btn-primary" style="width: 100%; margin-top: 6px">
+              <HeartHandshake :size="16" />
+              <span>مشارکت در پویش</span>
             </RouterLink>
           </div>
         </div>
@@ -264,7 +325,10 @@ onActivated(() => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/events" class="btn btn-outline btn-sm">همه رویدادها ←</RouterLink>
+          <RouterLink to="/events" class="btn btn-outline btn-sm">
+            <span>همه رویدادها</span>
+            <ArrowLeft :size="14" />
+          </RouterLink>
         </div>
 
         <div class="grid grid-2">
@@ -274,18 +338,24 @@ onActivated(() => {
             :to="`/events/${evt.slug}`"
             class="card card-interactive event-card"
           >
-            <div class="card-top-badges">
-              <span class="badge">{{ eventCategoryLabel(evt.category) }}</span>
-              <span v-if="evt.requires_auth" class="badge badge-accent"><Lock :size="12" /> ویژه اعضا</span>
-              <span v-else class="badge badge-success">مهمان و عضو</span>
-              <span v-if="evt.is_paid && evt.price_toman > 0" class="badge badge-neutral">{{ formatToman(evt.price_toman) }}</span>
+            <div class="meta-inline">
+              <span class="meta-cat">{{ eventCategoryLabel(evt.category) }}</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span v-if="evt.requires_auth" class="meta-accent inline-flex-ico"><Lock :size="12" /> ویژه اعضا</span>
+              <span v-else class="meta-success">مهمان و عضو</span>
+              <template v-if="evt.is_paid && evt.price_toman > 0">
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span class="tabular">{{ formatToman(evt.price_toman) }}</span>
+              </template>
             </div>
-            <h3>{{ evt.title }}</h3>
-            <p class="muted">{{ evt.summary }}</p>
-            <div class="meta-row">
-              <span><Calendar :size="15" /> {{ evt.start_at }}</span>
+
+            <h3 class="card-h3">{{ evt.title }}</h3>
+            <p class="muted card-body-text">{{ evt.summary }}</p>
+
+            <div class="meta-row tabular">
+              <span><Calendar :size="14" /> {{ evt.start_at }}</span>
               <span>
-                <Users :size="15" />
+                <Users :size="14" />
                 {{ formatNumberFa(evt.registered_count) }}
                 <template v-if="evt.capacity > 0">از {{ formatNumberFa(evt.capacity) }} نفر</template>
                 <template v-else>ثبت‌نام</template>
@@ -302,7 +372,10 @@ onActivated(() => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/news" class="btn btn-outline btn-sm">آرشیو اخبار ←</RouterLink>
+          <RouterLink to="/news" class="btn btn-outline btn-sm">
+            <span>آرشیو اخبار</span>
+            <ArrowLeft :size="14" />
+          </RouterLink>
         </div>
 
         <div class="grid grid-3">
@@ -312,35 +385,46 @@ onActivated(() => {
             :to="`/news/${post.slug}`"
             class="card card-interactive post-card"
           >
-            <img
-              v-if="post.cover_image_url"
-              :src="resolveMediaUrl(post.cover_image_url)"
-              :alt="post.title"
-              class="post-thumb"
-            />
-            <div v-else class="post-placeholder">
-              <Newspaper :size="26" />
-              <span>{{ postCategoryLabel(post.category) }}</span>
+            <div class="post-media">
+              <img
+                v-if="post.cover_image_url"
+                :src="resolveMediaUrl(post.cover_image_url)"
+                :alt="post.title"
+                class="post-thumb"
+              />
+              <div v-else class="post-placeholder">
+                <Newspaper :size="22" />
+                <span>{{ postCategoryLabel(post.category) }}</span>
+              </div>
             </div>
-            <div class="card-top-badges">
-              <span class="badge">{{ postCategoryLabel(post.category) }}</span>
-              <span v-if="post.is_pinned" class="badge badge-accent">ویژه</span>
+
+            <div class="meta-inline">
+              <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span class="tabular">{{ formatJalaliDate(post.created_at) }}</span>
+              <template v-if="post.is_pinned">
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span class="meta-accent">برگزیده</span>
+              </template>
             </div>
-            <h3>{{ post.title }}</h3>
-            <p class="muted">{{ post.summary }}</p>
-            <span class="date-text">{{ formatJalaliDate(post.created_at) }}</span>
+
+            <h3 class="card-h3">{{ post.title }}</h3>
+            <p class="muted card-body-text">{{ post.summary }}</p>
           </RouterLink>
         </div>
       </section>
 
-      <!-- 7. MOSQUE FIGURES (امام جماعت و شخصیت‌های شاخص مسجد) -->
+      <!-- 7. MOSQUE FIGURES -->
       <section v-else-if="sec.type === 'mosque_figures' && bundle.figures?.length" class="container section">
         <div class="section-header">
           <div>
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/contact" class="btn btn-outline btn-sm">ارسال پیام و تماس ←</RouterLink>
+          <RouterLink to="/contact" class="btn btn-outline btn-sm">
+            <span>ارسال پیام و تماس</span>
+            <ArrowLeft :size="14" />
+          </RouterLink>
         </div>
 
         <div class="grid grid-3">
@@ -349,14 +433,14 @@ onActivated(() => {
               <img v-if="fig.photo_url" :src="resolveMediaUrl(fig.photo_url)" :alt="fig.full_name" class="figure-avatar" />
               <div v-else class="figure-avatar-fallback">{{ fig.full_name.slice(0, 1) }}</div>
               <div>
-                <h3 style="margin: 0; font-size: 1.03rem">{{ fig.full_name }}</h3>
-                <span class="badge" style="margin-top: 4px">{{ fig.role_title }}</span>
+                <h3 class="figure-name">{{ fig.full_name }}</h3>
+                <div class="meta-cat small">{{ fig.role_title }}</div>
               </div>
             </div>
-            <p v-if="fig.bio" class="muted">{{ fig.bio }}</p>
+            <p v-if="fig.bio" class="muted card-body-text">{{ fig.bio }}</p>
             <div class="figure-meta">
               <div v-if="fig.office_hours" class="muted small"><Clock :size="13" /> {{ fig.office_hours }}</div>
-              <div v-if="fig.mobile || fig.phone" class="muted small" dir="ltr">
+              <div v-if="fig.mobile || fig.phone" class="muted small tabular" dir="ltr">
                 <Phone :size="13" /> {{ fig.mobile || fig.phone }}
               </div>
             </div>
@@ -367,17 +451,23 @@ onActivated(() => {
       <!-- 8. ZIKR / SALAVAT COUNTER -->
       <section v-else-if="sec.type === 'zikr_counter' && bundle.settings.features.zikr_enabled" class="container section-tight">
         <div class="card zikr-card">
-          <div>
-            <span class="badge badge-accent">{{ bundle.settings.features.zikr_title }}</span>
-            <h3 style="margin: 8px 0 4px">{{ bundle.settings.features.zikr_phrase }}</h3>
-            <p class="muted">
-              تاکنون <strong>{{ formatNumberFa(zikrCount) }}</strong> ذکر ثبت شده
-              (هدف: {{ formatNumberFa(bundle.settings.features.zikr_goal) }})
+          <div class="zikr-info">
+            <div class="meta-inline">
+              <span class="meta-accent">{{ bundle.settings.features.zikr_title }}</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span class="tabular">{{ zikrPct }}٪ از هدف جمعی</span>
+            </div>
+            <h3 class="zikr-phrase arabic-text">{{ bundle.settings.features.zikr_phrase }}</h3>
+            <p class="muted tabular" style="margin: 0 0 10px">
+              تاکنون <strong>{{ formatNumberFa(zikrCount) }}</strong> ذکر ثبت شده از هدف {{ formatNumberFa(bundle.settings.features.zikr_goal) }}
             </p>
+            <div class="progress-track" style="max-width: 420px">
+              <div class="progress-fill" :style="{ width: `${zikrPct}%` }" />
+            </div>
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap">
-            <button class="btn btn-primary" :disabled="zikrBusy" @click="sendSalavat(1)">+۱ صلوات</button>
-            <button class="btn btn-accent" :disabled="zikrBusy" @click="sendSalavat(5)">+۵ صلوات</button>
+          <div class="zikr-actions">
+            <button type="button" class="btn btn-primary" :disabled="zikrBusy" @click="sendSalavat(1)">+۱ صلوات</button>
+            <button type="button" class="btn btn-accent" :disabled="zikrBusy" @click="sendSalavat(5)">+۵ صلوات</button>
           </div>
         </div>
       </section>
@@ -389,16 +479,19 @@ onActivated(() => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/qa" class="btn btn-outline btn-sm">پرسش و پاسخ کامل ←</RouterLink>
+          <RouterLink to="/qa" class="btn btn-outline btn-sm">
+            <span>پرسش و پاسخ کامل</span>
+            <ArrowLeft :size="14" />
+          </RouterLink>
         </div>
+
         <div class="grid grid-2">
-          <div v-for="faq in bundle.faqs.slice(0, sec.limit || 4)" :key="faq.id" class="card">
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px">
-              <HelpCircle :size="16" color="var(--primary)" />
-              <span class="badge">{{ faq.category }}</span>
+          <div v-for="faq in bundle.faqs.slice(0, sec.limit || 4)" :key="faq.id" class="card qa-card">
+            <div class="meta-inline" style="margin-bottom: 6px">
+              <span class="meta-cat">{{ faq.category }}</span>
             </div>
-            <h4 style="margin: 0 0 8px">{{ faq.question }}</h4>
-            <p class="muted">{{ faq.answer }}</p>
+            <h3 class="card-h3">{{ faq.question }}</h3>
+            <p class="muted card-body-text">{{ faq.answer }}</p>
           </div>
         </div>
       </section>
@@ -410,18 +503,21 @@ onActivated(() => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <RouterLink to="/media" class="btn btn-outline btn-sm">گالری کامل رسانه ←</RouterLink>
+          <RouterLink to="/media" class="btn btn-outline btn-sm">
+            <span>گالری کامل رسانه</span>
+            <ArrowLeft :size="14" />
+          </RouterLink>
         </div>
 
         <div class="grid grid-3">
-          <div v-for="m in bundle.media.slice(0, sec.limit || 4)" :key="m.id" class="card card-interactive">
+          <div v-for="m in bundle.media.slice(0, sec.limit || 4)" :key="m.id" class="card media-card">
             <img v-if="m.media_type === 'image'" :src="resolveMediaUrl(m.url)" :alt="m.title" class="post-thumb" />
             <div v-else class="media-icon-box">
-              <Play :size="28" />
-              <span>{{ m.media_type }}</span>
+              <Play :size="24" />
+              <span>{{ m.media_type === 'audio' ? 'فایل صوتی' : m.media_type === 'video' ? 'ویدئو' : 'سند' }}</span>
             </div>
-            <h4 style="margin: 10px 0 6px">{{ m.title }}</h4>
-            <audio v-if="m.media_type === 'audio'" controls :src="resolveMediaUrl(m.url)" style="width: 100%" />
+            <h3 class="card-h3" style="margin-top: 12px">{{ m.title }}</h3>
+            <audio v-if="m.media_type === 'audio'" controls :src="resolveMediaUrl(m.url)" style="width: 100%; margin-top: 8px" />
           </div>
         </div>
       </section>
@@ -430,103 +526,522 @@ onActivated(() => {
 </template>
 
 <style scoped>
-.hero-section { padding: 26px 0 12px; }
-.section-tight { padding-block: 14px; }
-.hero-card {
-  background: linear-gradient(135deg, var(--bg-card) 0%, var(--primary-soft) 100%);
+.hero-section {
+  padding: 28px 0 16px;
+}
+
+.section-tight {
+  padding-block: 16px;
+}
+
+.hero-shell {
+  background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 24px;
-  padding: 36px;
+  border-radius: 20px;
+  padding: 40px 42px;
   display: grid;
-  grid-template-columns: 1.35fr 0.9fr;
-  gap: 28px;
+  grid-template-columns: 1.35fr 0.85fr;
+  gap: 36px;
+  align-items: stretch;
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.hero-kicker {
+  display: inline-flex;
   align-items: center;
-  box-shadow: var(--shadow-sm);
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--primary);
 }
-@media (max-width: 860px) {
-  .hero-card { grid-template-columns: 1fr; padding: 24px; }
-}
-.hero-eyebrow {
-  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;
-  border-radius: 999px; background: var(--accent-soft); color: #946506; font-size: 0.8rem; font-weight: 700;
-}
-[data-theme='dark'] .hero-eyebrow { color: var(--accent); }
-.hero-title { font-size: clamp(1.65rem, 3vw, 2.35rem); margin: 14px 0 10px; line-height: 1.35; }
-.hero-subtitle { color: var(--text-muted); margin: 0 0 22px; font-size: 0.98rem; max-width: 58ch; }
-.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.hero-media img { width: 100%; border-radius: 18px; max-height: 310px; object-fit: cover; }
 
-.hero-spotlight {
-  background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 20px;
-  padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 18px; box-shadow: var(--shadow-sm);
+.hero-title {
+  font-size: clamp(1.85rem, 3.2vw, 2.65rem);
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  margin: 12px 0 14px;
+  text-wrap: balance;
+  color: var(--text-main);
 }
-.spotlight-emblem { width: 148px; height: 148px; border-radius: 24px; object-fit: cover; box-shadow: var(--shadow-md); }
-.spotlight-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
-.stat-pill {
-  background: var(--bg-subtle); border-radius: 12px; padding: 10px 8px; text-align: center;
-  display: flex; flex-direction: column; gap: 2px;
-}
-.stat-pill strong { font-size: 1.15rem; color: var(--primary); }
-.stat-pill span { font-size: 0.76rem; color: var(--text-muted); }
 
-.prayer-card { display: flex; flex-direction: column; gap: 14px; }
-.prayer-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.prayer-title-row { display: flex; align-items: center; gap: 12px; }
-.prayer-title-row h3 { margin: 0; font-size: 1.05rem; }
-.prayer-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.province-picker { display: flex; align-items: center; gap: 8px; }
-.province-select { width: auto; min-width: 180px; padding: 7px 12px; }
-.icon-circle {
-  width: 38px; height: 38px; border-radius: 11px; background: var(--primary-soft);
-  color: var(--primary); display: grid; place-items: center; flex-shrink: 0;
+.hero-subtitle {
+  color: var(--text-muted);
+  margin: 0 0 26px;
+  font-size: 1rem;
+  max-width: 54ch;
+  line-height: 1.85;
 }
-.prayer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 10px; }
-.prayer-pill {
-  background: var(--bg-subtle); border-radius: 12px; padding: 11px 8px;
-  display: flex; flex-direction: column; align-items: center; gap: 3px;
-}
-.prayer-pill span { font-size: 0.79rem; color: var(--text-muted); }
-.prayer-pill strong { font-size: 1.08rem; color: var(--primary); }
 
-.hadith-card {
-  background: linear-gradient(120deg, var(--bg-card), var(--primary-soft));
-  display: flex; flex-direction: column; gap: 8px;
+.hero-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.hadith-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-.hadith-ar { margin: 4px 0 0; font-size: 1.15rem; font-weight: 700; color: var(--primary); }
-.hadith-fa { margin: 0; font-size: 0.98rem; font-weight: 600; }
 
-.camp-card, .event-card, .post-card, .figure-card { display: flex; flex-direction: column; gap: 10px; }
-.camp-card h3, .event-card h3, .post-card h3 { margin: 2px 0 0; font-size: 1.06rem; }
-.figure-head { display: flex; align-items: center; gap: 12px; }
-.figure-avatar { width: 54px; height: 54px; border-radius: 14px; object-fit: cover; }
-.figure-avatar-fallback {
-  width: 54px; height: 54px; border-radius: 14px; background: var(--primary-soft); color: var(--primary);
-  display: grid; place-items: center; font-size: 1.3rem; font-weight: 800; flex-shrink: 0;
+.hero-utility-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-color);
 }
-.figure-meta { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid var(--border-color); }
-.figure-meta div { display: flex; align-items: center; gap: 6px; }
 
-.progress-wrap { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
-.progress-meta { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted); flex-wrap: wrap; gap: 6px; }
-.card-top-badges { display: flex; gap: 6px; flex-wrap: wrap; }
-.meta-row { display: flex; gap: 16px; font-size: 0.84rem; color: var(--text-muted); margin-top: auto; flex-wrap: wrap; }
-.meta-row span { display: inline-flex; align-items: center; gap: 5px; }
-.post-thumb { width: 100%; height: 165px; object-fit: cover; border-radius: 12px; }
+.utility-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: color 0.15s ease;
+}
+
+.utility-link:hover {
+  color: var(--primary);
+}
+
+.hero-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-photo {
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  max-height: 360px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+.hero-emblem-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 260px;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  background: radial-gradient(circle at 50% 35%, var(--primary-soft) 0%, var(--bg-subtle) 85%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 28px;
+  text-align: center;
+}
+
+.arch-frame {
+  padding: 6px;
+  border-radius: 22px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-md);
+}
+
+.emblem-img {
+  width: 140px;
+  height: 140px;
+  border-radius: 16px;
+  object-fit: cover;
+  display: block;
+}
+
+.emblem-caption {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  max-width: 28ch;
+}
+
+.hero-metrics-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.metric-cell {
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-left: 1px solid var(--border-color);
+  transition: background-color 0.15s ease;
+}
+
+.metric-cell:last-child {
+  border-left: none;
+}
+
+.metric-cell:hover {
+  background: var(--bg-subtle);
+}
+
+.metric-cell strong {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.metric-cell span {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Prayer Times */
+.prayer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.prayer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.prayer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.prayer-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.prayer-heading {
+  margin: 0 0 3px;
+  font-size: 1.04rem;
+  font-weight: 800;
+}
+
+.province-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.province-select {
+  width: auto;
+  min-width: 190px;
+  min-height: 38px;
+  padding: 6px 12px;
+}
+
+.prayer-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.prayer-tile {
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: 11px;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.prayer-next {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+}
+
+.prayer-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.prayer-next .prayer-name {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.prayer-time {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.prayer-next .prayer-time {
+  color: var(--primary);
+}
+
+/* Daily Hadith Editorial Block */
+.hadith-editorial {
+  padding: 28px 32px;
+  text-align: center;
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  background: transparent;
+}
+
+.hadith-ar {
+  margin: 0 0 8px;
+  font-size: clamp(1.3rem, 2.2vw, 1.65rem);
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.hadith-fa {
+  margin: 0 auto;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-main);
+  max-width: 68ch;
+  line-height: 1.85;
+}
+
+/* Shared Cards Typography */
+.camp-card,
+.event-card,
+.post-card,
+.figure-card,
+.qa-card,
+.media-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card-h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+.card-body-text {
+  margin: 0;
+  font-size: 0.89rem;
+  line-height: 1.75;
+}
+
+.inline-flex-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.progress-wrap {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 8px;
+}
+
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.81rem;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.meta-row {
+  display: flex;
+  gap: 18px;
+  font-size: 0.83rem;
+  color: var(--text-muted);
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.meta-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.post-media {
+  margin-bottom: 4px;
+}
+
+.post-thumb {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  border-radius: 11px;
+  display: block;
+}
+
 .post-placeholder {
-  height: 110px; border-radius: 12px;
-  background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft));
-  color: var(--primary); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700;
+  height: 130px;
+  border-radius: 11px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.88rem;
 }
-.date-text { font-size: 0.79rem; color: var(--text-muted); margin-top: auto; }
-.muted { color: var(--text-muted); font-size: 0.9rem; margin: 0; }
-.small { font-size: 0.8rem; }
-.media-icon-box {
-  height: 120px; border-radius: 12px; background: var(--bg-subtle);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+
+.figure-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
+
+.figure-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.figure-avatar-fallback {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.figure-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.figure-meta {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+.figure-meta div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .zikr-card {
-  display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
-  background: linear-gradient(120deg, var(--bg-card), var(--accent-soft));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.zikr-info {
+  flex: 1;
+  min-width: 240px;
+}
+
+.zikr-phrase {
+  margin: 8px 0 6px;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.zikr-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.media-icon-box {
+  height: 140px;
+  border-radius: 11px;
+  background: var(--bg-subtle);
+  color: var(--primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.small {
+  font-size: 0.81rem;
+}
+
+@media (max-width: 960px) {
+  .hero-shell {
+    grid-template-columns: 1fr;
+    padding: 28px 24px;
+  }
+  .prayer-grid {
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-metrics-strip {
+    grid-template-columns: 1fr;
+  }
+  .metric-cell {
+    border-left: none;
+    border-bottom: 1px solid var(--border-color);
+    justify-content: space-between;
+  }
+  .metric-cell:last-child {
+    border-bottom: none;
+  }
+  .hadith-editorial {
+    padding: 22px 16px;
+  }
+}
+@media (max-width: 520px) {
+  .hero-actions {
+    flex-direction: column;
+  }
+  .hero-actions .btn {
+    width: 100%;
+  }
 }
 </style>

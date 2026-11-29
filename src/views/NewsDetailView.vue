@@ -5,7 +5,7 @@ import { ArrowRight, Send } from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import type { PostItem } from '../types'
-import { formatJalaliDate, postCategoryLabel, resolveMediaUrl } from '../utils/format'
+import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
 
 const route = useRoute()
 const post = ref<PostItem | null>(null)
@@ -27,30 +27,38 @@ onMounted(async () => {
 
 <template>
   <div class="container section">
-    <div v-if="loading" class="skeleton" style="height: 360px; max-width: 840px; margin-inline: auto" />
+    <div v-if="loading" class="skeleton" style="height: 360px; max-width: 780px; margin-inline: auto" />
+
     <article v-else-if="post" class="card article-card">
-      <div class="breadcrumb">
+      <nav class="breadcrumb" aria-label="مسیر صفحه">
         <RouterLink to="/">خانه</RouterLink>
         <span>/</span>
-        <RouterLink to="/news">اخبار</RouterLink>
+        <RouterLink to="/news">اخبار و اطلاعیه‌ها</RouterLink>
         <span>/</span>
         <span class="muted">{{ postCategoryLabel(post.category) }}</span>
+      </nav>
+
+      <div class="meta-inline" style="margin-bottom: 12px">
+        <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span class="tabular">{{ formatJalaliDate(post.created_at) }}</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span class="tabular">{{ formatNumberFa(post.views_count) }} بازدید</span>
+        <span class="meta-sep" aria-hidden="true">·</span>
+        <span class="tabular">مطالعه {{ formatNumberFa(readingMinutes) }} دقیقه</span>
       </div>
 
-      <div class="top-meta">
-        <span class="badge">{{ postCategoryLabel(post.category) }}</span>
-        <span class="muted">{{ formatJalaliDate(post.created_at) }}</span>
-        <span class="muted">{{ post.views_count }} بازدید</span>
-        <span class="muted">زمان مطالعه: {{ readingMinutes }} دقیقه</span>
-      </div>
+      <h1 class="article-title">{{ post.title }}</h1>
+      <p v-if="post.summary" class="lead">{{ post.summary }}</p>
 
-      <h1>{{ post.title }}</h1>
-      <p class="lead">{{ post.summary }}</p>
       <img v-if="post.cover_image_url" :src="resolveMediaUrl(post.cover_image_url)" :alt="post.title" class="cover" />
+
       <div class="content-body">{{ post.content }}</div>
 
       <div v-if="post.tags?.length" class="tags-row">
-        <span v-for="t in post.tags" :key="t" class="badge badge-neutral">#{{ t }}</span>
+        <span v-for="(t, i) in post.tags" :key="t" class="tag-text">
+          <span v-if="i > 0" class="meta-sep">·</span> #{{ t }}
+        </span>
       </div>
 
       <div class="article-actions">
@@ -58,24 +66,89 @@ onMounted(async () => {
           <Send :size="16" /> مشاهده در ایتا
         </a>
         <ShareBar :title="post.title" :summary="post.summary" />
-        <RouterLink to="/news" class="btn btn-ghost">
+        <RouterLink to="/news" class="btn btn-ghost" style="margin-right: auto">
           <ArrowRight :size="16" /> بازگشت به اخبار
         </RouterLink>
       </div>
     </article>
+
     <div v-else class="card empty-state">مطلب مورد نظر یافت نشد.</div>
   </div>
 </template>
 
 <style scoped>
-.article-card { max-width: 840px; margin-inline: auto; padding: 30px; }
-.breadcrumb { display: flex; gap: 8px; font-size: 0.83rem; color: var(--text-muted); margin-bottom: 14px; }
-.breadcrumb a:hover { color: var(--primary); }
-.top-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.muted { color: var(--text-muted); font-size: 0.85rem; }
-.lead { font-size: 1.03rem; color: var(--text-muted); line-height: 1.8; }
-.cover { width: 100%; max-height: 400px; object-fit: cover; border-radius: 14px; margin-block: 14px; }
-.content-body { white-space: pre-line; line-height: 2; font-size: 1rem; margin-block: 18px; }
-.tags-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 16px; }
-.article-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border-color); }
+.article-card {
+  max-width: 780px;
+  margin-inline: auto;
+  padding: 36px 40px;
+}
+
+@media (max-width: 640px) {
+  .article-card {
+    padding: 24px 20px;
+  }
+}
+
+.breadcrumb {
+  display: flex;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+}
+
+.breadcrumb a:hover {
+  color: var(--primary);
+}
+
+.article-title {
+  margin: 0 0 12px;
+  font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+  font-weight: 800;
+  line-height: 1.38;
+  text-wrap: balance;
+}
+
+.lead {
+  font-size: 1.04rem;
+  color: var(--text-muted);
+  line-height: 1.9;
+  margin: 0 0 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.cover {
+  width: 100%;
+  max-height: 420px;
+  object-fit: cover;
+  border-radius: 14px;
+  margin-bottom: 22px;
+}
+
+.content-body {
+  white-space: pre-line;
+  line-height: 2.08;
+  font-size: 1.02rem;
+  color: var(--text-main);
+}
+
+.tags-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.article-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color);
+}
 </style>

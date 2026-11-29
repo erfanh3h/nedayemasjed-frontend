@@ -4,7 +4,7 @@ import { RouterLink } from 'vue-router'
 import { Newspaper, Search, X } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import type { PostItem } from '../types'
-import { formatJalaliDate, postCategoryLabel, resolveMediaUrl } from '../utils/format'
+import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
 
 defineOptions({ name: 'NewsListView' })
 
@@ -40,7 +40,7 @@ function clearSearch() {
   loadPosts()
 }
 
-watch([category], loadPosts)
+watch(category, loadPosts)
 onMounted(loadPosts)
 </script>
 
@@ -49,7 +49,7 @@ onMounted(loadPosts)
     <div class="section-header">
       <div>
         <h1 class="section-title">اخبار و اطلاعیه‌های ندای مسجد</h1>
-        <p class="section-subtitle">گزارش برنامه‌ها، اطلاعیه‌های کانال ایتا و مطالب فرهنگی</p>
+        <p class="section-subtitle">گزارش برنامه‌ها، اطلاعیه‌های کانال ایتا و مطالب فرهنگی مسجد</p>
       </div>
     </div>
 
@@ -58,6 +58,7 @@ onMounted(loadPosts)
         <button
           v-for="cat in categories"
           :key="cat.key"
+          type="button"
           class="pill-btn"
           :class="{ active: category === cat.key }"
           @click="category = cat.key"
@@ -65,56 +66,119 @@ onMounted(loadPosts)
           {{ cat.label }}
         </button>
       </div>
-
       <div class="search-box">
-        <input v-model="search" class="input" placeholder="جستجو در عنوان یا خلاصه خبر..." @keyup.enter="loadPosts" />
-        <button v-if="search" class="btn btn-outline btn-sm" @click="clearSearch" title="پاک کردن">
+        <input
+          v-model="search"
+          class="input"
+          placeholder="جستجو در عنوان یا خلاصه خبر..."
+          @keyup.enter="loadPosts"
+        />
+        <button v-if="search" type="button" class="btn btn-outline btn-sm" title="پاک کردن" aria-label="پاک کردن جستجو" @click="clearSearch">
           <X :size="15" />
         </button>
-        <button class="btn btn-primary btn-sm" @click="loadPosts">
+        <button type="button" class="btn btn-primary btn-sm" @click="loadPosts">
           <Search :size="15" /> جستجو
         </button>
       </div>
     </div>
 
-    <div v-if="loading" class="grid grid-3" style="margin-top: 20px">
-      <div class="skeleton" style="height: 240px" />
-      <div class="skeleton" style="height: 240px" />
-      <div class="skeleton" style="height: 240px" />
+    <div v-if="loading" class="grid grid-3" style="margin-top: 22px">
+      <div class="skeleton" style="height: 250px" />
+      <div class="skeleton" style="height: 250px" />
+      <div class="skeleton" style="height: 250px" />
     </div>
-    <div v-else-if="posts.length === 0" class="card empty-state" style="margin-top: 20px">
+
+    <div v-else-if="posts.length === 0" class="card empty-state" style="margin-top: 22px">
       مطلبی با فیلتر انتخاب‌شده یافت نشد.
     </div>
-    <div v-else class="grid grid-3" style="margin-top: 20px">
+
+    <div v-else class="grid grid-3" style="margin-top: 22px">
       <RouterLink v-for="post in posts" :key="post.id" :to="`/news/${post.slug}`" class="card card-interactive post-item">
         <img v-if="post.cover_image_url" :src="resolveMediaUrl(post.cover_image_url)" :alt="post.title" class="thumb" />
         <div v-else class="thumb-placeholder">
-          <Newspaper :size="24" />
+          <Newspaper :size="22" />
           <span>{{ postCategoryLabel(post.category) }}</span>
         </div>
-        <div class="badges">
-          <span class="badge">{{ postCategoryLabel(post.category) }}</span>
-          <span v-if="post.is_pinned" class="badge badge-accent">سنجاق‌شده</span>
+        <div class="meta-inline">
+          <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
+          <template v-if="post.is_pinned">
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span class="meta-accent">سنجاق‌شده</span>
+          </template>
         </div>
         <h3>{{ post.title }}</h3>
         <p class="muted">{{ post.summary }}</p>
-        <div class="foot">{{ formatJalaliDate(post.created_at) }} • {{ post.views_count }} بازدید</div>
+        <div class="foot tabular">
+          {{ formatJalaliDate(post.created_at) }} · {{ formatNumberFa(post.views_count) }} بازدید
+        </div>
       </RouterLink>
     </div>
   </div>
 </template>
 
 <style scoped>
-.toolbar-card { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
-.search-box { display: flex; gap: 8px; flex: 1; min-width: 250px; max-width: 380px; }
-.post-item { display: flex; flex-direction: column; gap: 10px; }
-.post-item h3 { margin: 0; font-size: 1.06rem; }
-.thumb { width: 100%; height: 170px; object-fit: cover; border-radius: 12px; }
-.thumb-placeholder {
-  height: 115px; border-radius: 12px; background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft));
-  color: var(--primary); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 700;
+.toolbar-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
 }
-.badges { display: flex; gap: 6px; }
-.muted { color: var(--text-muted); font-size: 0.9rem; margin: 0; }
-.foot { margin-top: auto; font-size: 0.8rem; color: var(--text-muted); }
+
+.search-box {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-width: 240px;
+  max-width: 390px;
+}
+
+.post-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.post-item h3 {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.thumb {
+  width: 100%;
+  height: 175px;
+  object-fit: cover;
+  border-radius: 11px;
+}
+
+.thumb-placeholder {
+  height: 125px;
+  border-radius: 11px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
 </style>

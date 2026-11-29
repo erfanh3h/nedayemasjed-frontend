@@ -368,20 +368,21 @@ onMounted(async () => {
 @media (max-width: 960px) { .quran-layout { grid-template-columns: 1fr; } }
 .quran-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--border-color); }
 .tool-group { display: flex; align-items: center; gap: 8px; }
-.surah-heading { text-align: center; color: var(--primary); margin: 16px 0; font-size: 1.5rem; }
+.surah-heading { font-family: "Amiri", "Vazirmatn", serif; text-align: center; color: var(--primary); margin: 18px 0; font-size: 1.85rem; }
 .ayah-list { display: flex; flex-direction: column; gap: 14px; }
 .ayah-item { padding: 14px; border-radius: 14px; background: var(--bg-subtle); }
 .ayah-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.ayah-arabic { line-height: 2.1; margin: 6px 0; font-weight: 600; }
+.ayah-arabic { font-family: "Amiri", "Vazirmatn", serif; line-height: 2.25; margin: 8px 0; font-weight: 700; }
 .ayah-fa { margin: 0; color: var(--text-muted); font-size: 0.94rem; line-height: 1.85; }
-.tasbih-card { position: sticky; top: 126px; }
+.tasbih-card { position: sticky; top: 84px; }
 .dev-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 .search-wrap { display: flex; align-items: center; gap: 8px; min-width: 260px; flex: 1; max-width: 380px; }
 .dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
 .dev-card { display: flex; flex-direction: column; }
 .dev-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dev-arabic {
-  font-size: 1.3rem;
+  font-family: "Amiri", "Vazirmatn", serif;
+  font-size: 1.45rem;
   line-height: 2.2;
   padding: 14px;
   border-radius: 12px;

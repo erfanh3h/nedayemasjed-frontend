@@ -27,52 +27,59 @@ onMounted(fetchEvent)
 <template>
   <div class="container section">
     <div v-if="loading" class="skeleton" style="height: 360px" />
+
     <div v-else-if="event" class="evt-layout">
       <div class="card">
-        <div class="breadcrumb">
+        <nav class="breadcrumb" aria-label="مسیر صفحه">
           <RouterLink to="/">خانه</RouterLink>
           <span>/</span>
           <RouterLink to="/events">رویدادها</RouterLink>
           <span>/</span>
           <span class="muted">{{ event.title }}</span>
+        </nav>
+
+        <div class="meta-inline" style="margin-bottom: 10px">
+          <span class="meta-cat">{{ eventCategoryLabel(event.category) }}</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span v-if="event.requires_auth" class="meta-accent inline-ico"><Lock :size="12" /> نیازمند ورود کاربر</span>
+          <span v-else class="meta-success">قابل ثبت‌نام برای مهمان و عضو</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span class="tabular">{{ event.is_paid && event.price_toman > 0 ? formatToman(event.price_toman) : 'رایگان' }}</span>
         </div>
 
-        <div class="badges">
-          <span class="badge">{{ eventCategoryLabel(event.category) }}</span>
-          <span v-if="event.requires_auth" class="badge badge-accent"><Lock :size="12" /> نیازمند ورود کاربر</span>
-          <span v-else class="badge badge-success">قابل ثبت‌نام برای مهمان و عضو</span>
-          <span class="badge badge-neutral">
-            {{ event.is_paid && event.price_toman > 0 ? formatToman(event.price_toman) : 'رایگان' }}
-          </span>
-        </div>
-
-        <h1 style="margin: 12px 0 8px">{{ event.title }}</h1>
+        <h1 class="evt-title">{{ event.title }}</h1>
         <p class="muted">{{ event.summary }}</p>
+
         <img v-if="event.cover_image_url" :src="resolveMediaUrl(event.cover_image_url)" :alt="event.title" class="cover" />
 
-        <div class="info-grid">
-          <div class="info-pill"><Calendar :size="16" /> {{ event.start_at }}</div>
-          <div class="info-pill"><MapPin :size="16" /> {{ event.location }}</div>
-          <div class="info-pill">
-            <Users :size="16" /> {{ formatNumberFa(event.registered_count) }} ثبت‌نام
-            <template v-if="event.capacity > 0">از {{ formatNumberFa(event.capacity) }}</template>
+        <div class="info-grid tabular">
+          <div class="info-item"><Calendar :size="16" class="info-ico" /> <span>{{ event.start_at }}</span></div>
+          <div class="info-item"><MapPin :size="16" class="info-ico" /> <span>{{ event.location }}</span></div>
+          <div class="info-item">
+            <Users :size="16" class="info-ico" />
+            <span>
+              {{ formatNumberFa(event.registered_count) }} ثبت‌نام
+              <template v-if="event.capacity > 0">از {{ formatNumberFa(event.capacity) }}</template>
+            </span>
           </div>
         </div>
 
-        <div v-if="event.capacity > 0" style="margin-block: 12px">
+        <div v-if="event.capacity > 0" style="margin-block: 14px">
           <div class="progress-track">
             <div class="progress-fill" :style="{ width: `${Math.min(100, (event.registered_count / event.capacity) * 100)}%` }" />
           </div>
         </div>
 
         <div class="desc">{{ event.description }}</div>
-        <div style="margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-color)">
+
+        <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-color)">
           <ShareBar :title="event.title" :summary="event.summary" />
         </div>
       </div>
 
       <DynamicEventForm :event="event" @registered="fetchEvent" />
     </div>
+
     <div v-else class="card empty-state">رویداد یافت نشد.</div>
   </div>
 </template>
@@ -84,18 +91,80 @@ onMounted(fetchEvent)
   gap: 24px;
   align-items: start;
 }
+
 @media (max-width: 900px) {
-  .evt-layout { grid-template-columns: 1fr; }
+  .evt-layout {
+    grid-template-columns: 1fr;
+  }
 }
-.breadcrumb { display: flex; gap: 8px; font-size: 0.83rem; color: var(--text-muted); margin-bottom: 12px; flex-wrap: wrap; }
-.breadcrumb a:hover { color: var(--primary); }
-.badges { display: flex; gap: 8px; flex-wrap: wrap; }
-.muted { color: var(--text-muted); margin: 0; }
-.cover { width: 100%; max-height: 320px; object-fit: cover; border-radius: 14px; margin-block: 14px; }
-.info-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 14px; }
-.info-pill {
-  display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px;
-  border-radius: 10px; background: var(--bg-subtle); font-size: 0.88rem;
+
+.breadcrumb {
+  display: flex;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
 }
-.desc { white-space: pre-line; line-height: 1.95; margin-top: 16px; }
+
+.breadcrumb a:hover {
+  color: var(--primary);
+}
+
+.inline-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.evt-title {
+  margin: 0 0 10px;
+  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.muted {
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.cover {
+  width: 100%;
+  max-height: 340px;
+  object-fit: cover;
+  border-radius: 13px;
+  margin-block: 16px;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-block: 18px;
+}
+
+.info-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.info-ico {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.desc {
+  white-space: pre-line;
+  line-height: 2;
+  margin-top: 16px;
+  font-size: 0.98rem;
+}
 </style>

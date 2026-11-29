@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { LogOut, Menu, Moon, Shield, Sparkles, Sun, User, Users, X } from 'lucide-vue-next'
+import { ArrowLeft, LogOut, Menu, Moon, Sun, User, X } from 'lucide-vue-next'
 import { appStore } from '../stores/appStore'
 import { resolveMediaUrl } from '../utils/format'
 
@@ -17,96 +17,67 @@ watch(
 
 const visibleLinks = computed(() => {
   const links = appStore.settings?.navigation_links || []
-  return [...links].filter((l) => l.visible).sort((a, b) => a.order - b.order)
+  const sorted = [...links].filter((l) => l.visible).sort((a, b) => a.order - b.order)
+  if (sorted.length > 0) return sorted
+  return [
+    { id: 'home', label: 'خانه', path: '/', visible: true, open_new_tab: false, order: 1 },
+    { id: 'news', label: 'اخبار', path: '/news', visible: true, open_new_tab: false, order: 2 },
+    { id: 'events', label: 'رویدادها', path: '/events', visible: true, open_new_tab: false, order: 3 },
+    { id: 'donations', label: 'نذورات', path: '/donations', visible: true, open_new_tab: false, order: 4 },
+    { id: 'quran', label: 'قرآن و ادعیه', path: '/quran', visible: true, open_new_tab: false, order: 5 },
+    { id: 'youth', label: 'نوجوانان', path: '/youth', visible: true, open_new_tab: false, order: 6 },
+    { id: 'basij', label: 'بسیج', path: '/basij', visible: true, open_new_tab: false, order: 7 },
+    { id: 'qa', label: 'پرسش و پاسخ', path: '/qa', visible: true, open_new_tab: false, order: 8 },
+  ]
+})
+
+const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !== false)
+const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !== false)
+
+const navItems = computed(() => {
+  const list = [...visibleLinks.value]
+  if (youthEnabled.value && !list.some((i) => i.path === '/youth')) {
+    list.push({ id: 'hub_youth', label: 'نوجوانان', path: '/youth', visible: true, open_new_tab: false, order: 90 })
+  }
+  if (basijEnabled.value && !list.some((i) => i.path === '/basij')) {
+    list.push({ id: 'hub_basij', label: 'بسیج', path: '/basij', visible: true, open_new_tab: false, order: 91 })
+  }
+  return list
 })
 
 const highlights = computed(() => appStore.settings?.resolved_header_highlights || [])
+const announcement = computed(() => {
+  const th = appStore.settings?.theme
+  if (!th?.announcement_enabled || !th?.announcement_text) return null
+  return { text: th.announcement_text, link: th.announcement_link || '' }
+})
+
 const siteName = computed(() => appStore.settings?.site_name || 'ندای مسجد')
-const siteSubtitle = computed(() => appStore.settings?.site_subtitle || 'پایگاه فرهنگی و اطلاع‌رسانی مسجد')
 const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
-const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !== false)
-const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !== false)
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && mobileOpen.value) {
+    mobileOpen.value = false
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
+  <!-- Compact Single-Row Sticky Header (3-Zone Top Bar Contract) -->
   <header class="site-header">
-    <!-- Tier 1: Brand Identity, Community Hubs (Youth / Basij) & User Actions -->
-    <div class="header-top">
-      <div class="container top-inner">
-        <div class="brand-cluster">
-          <RouterLink to="/" class="brand-link" :title="siteName">
-            <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
-            <div class="brand-text">
-              <strong class="brand-title">{{ siteName }}</strong>
-              <span class="brand-sub">{{ siteSubtitle }}</span>
-            </div>
-          </RouterLink>
+    <div class="container header-inner">
+      <!-- Zone 1: Clean Single-Line Brand Wordmark -->
+      <RouterLink to="/" class="brand-link" :title="siteName">
+        <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
+        <span class="brand-title">{{ siteName }}</span>
+      </RouterLink>
 
-          <div class="hub-pills">
-            <RouterLink v-if="youthEnabled" to="/youth" class="hub-pill youth-pill" active-class="youth-active">
-              <Users :size="14" />
-              <span>نوجوانان</span>
-            </RouterLink>
-            <RouterLink v-if="basijEnabled" to="/basij" class="hub-pill basij-pill" active-class="basij-active">
-              <Shield :size="14" />
-              <span>بسیج</span>
-            </RouterLink>
-          </div>
-        </div>
-
-        <div class="header-actions">
-          <button
-            class="icon-btn"
-            type="button"
-            title="تغییر تم روشن/تاریک"
-            aria-label="تغییر تم"
-            @click="appStore.toggleTheme()"
-          >
-            <Sun v-if="appStore.themeMode === 'dark'" :size="17" />
-            <Moon v-else :size="17" />
-          </button>
-
-          <template v-if="appStore.user">
-            <RouterLink
-              to="/profile"
-              class="btn btn-primary btn-sm user-profile-btn"
-              :title="appStore.user.full_name"
-            >
-              <User :size="15" />
-              <span class="user-name-text">{{ appStore.user.full_name }}</span>
-            </RouterLink>
-            <button
-              class="icon-btn logout-btn"
-              type="button"
-              title="خروج از حساب"
-              aria-label="خروج از حساب"
-              @click="appStore.logout()"
-            >
-              <LogOut :size="16" />
-            </button>
-          </template>
-          <RouterLink v-else to="/auth" class="btn btn-primary btn-sm user-profile-btn">
-            <User :size="15" />
-            <span>ورود / عضویت</span>
-          </RouterLink>
-
-          <button
-            class="icon-btn mobile-toggle"
-            type="button"
-            aria-label="باز کردن منو"
-            @click="mobileOpen = !mobileOpen"
-          >
-            <X v-if="mobileOpen" :size="20" />
-            <Menu v-else :size="20" />
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tier 2: Dedicated Desktop Navigation Strip (zero crowding or overlap) -->
-    <div class="nav-strip">
-      <nav class="container desktop-nav" aria-label="منوی اصلی سایت">
-        <template v-for="item in visibleLinks" :key="item.id">
+      <!-- Zone 2: Clean Typographic Single-Line Navigation -->
+      <nav class="desktop-nav" aria-label="منوی اصلی سایت">
+        <template v-for="item in navItems" :key="item.id">
           <a
             v-if="item.open_new_tab || item.path.startsWith('http')"
             :href="item.path"
@@ -116,152 +87,216 @@ const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !
           >
             {{ item.label }}
           </a>
-          <RouterLink v-else :to="item.path" class="nav-link" active-class="nav-active">
+          <RouterLink
+            v-else
+            :to="item.path"
+            class="nav-link"
+            :class="{ 'nav-active': item.path === '/' ? route.path === '/' : route.path.startsWith(item.path) }"
+          >
             {{ item.label }}
           </RouterLink>
         </template>
       </nav>
-    </div>
 
-    <!-- Tier 3 (Optional): Admin-Pinned Urgent / Important Highlights -->
-    <div v-if="highlights.length" class="highlights-bar">
-      <div class="container highlights-inner">
-        <span class="hl-label"><Sparkles :size="13" /> برگزیده‌ها:</span>
-        <div class="hl-scroll">
-          <template v-for="hl in highlights" :key="hl.id">
-            <a v-if="hl.url.startsWith('http')" :href="hl.url" target="_blank" rel="noopener" class="hl-chip">
-              <span class="hl-badge">{{ hl.badge }}</span>
-              <span>{{ hl.title }}</span>
-            </a>
-            <RouterLink v-else :to="hl.url" class="hl-chip">
-              <span class="hl-badge">{{ hl.badge }}</span>
-              <span>{{ hl.title }}</span>
-            </RouterLink>
-          </template>
-        </div>
-      </div>
-    </div>
+      <!-- Zone 3: Theme + Primary Account Action -->
+      <div class="header-actions">
+        <button
+          class="icon-btn"
+          type="button"
+          :title="appStore.themeMode === 'dark' ? 'حالت روشن' : 'حالت تیره'"
+          :aria-label="appStore.themeMode === 'dark' ? 'حالت روشن' : 'حالت تیره'"
+          @click="appStore.toggleTheme()"
+        >
+          <Sun v-if="appStore.themeMode === 'dark'" :size="17" />
+          <Moon v-else :size="17" />
+        </button>
 
-    <!-- Mobile / Tablet Navigation Drawer -->
-    <div v-if="mobileOpen" class="mobile-drawer">
-      <div class="container mobile-links">
-        <div class="mobile-hubs">
-          <RouterLink v-if="youthEnabled" to="/youth" class="hub-pill youth-pill" active-class="youth-active">
-            <Users :size="14" /> بخش ویژه نوجوانان
+        <template v-if="appStore.user">
+          <RouterLink to="/profile" class="btn btn-primary btn-sm user-btn" :title="appStore.user.full_name">
+            <User :size="15" />
+            <span class="user-name-text">{{ appStore.user.full_name }}</span>
           </RouterLink>
-          <RouterLink v-if="basijEnabled" to="/basij" class="hub-pill basij-pill" active-class="basij-active">
-            <Shield :size="14" /> پایگاه مقاومت بسیج
-          </RouterLink>
-        </div>
-        <template v-for="item in visibleLinks" :key="item.id">
-          <RouterLink v-if="!item.path.startsWith('http')" :to="item.path" class="mobile-link" active-class="mobile-active">
-            {{ item.label }}
-          </RouterLink>
-          <a v-else :href="item.path" target="_blank" rel="noopener" class="mobile-link">
-            {{ item.label }}
-          </a>
+          <button
+            class="icon-btn logout-btn"
+            type="button"
+            title="خروج از حساب"
+            aria-label="خروج از حساب"
+            @click="appStore.logout()"
+          >
+            <LogOut :size="16" />
+          </button>
         </template>
+
+        <RouterLink v-else to="/auth" class="btn btn-primary btn-sm user-btn">
+          <User :size="15" />
+          <span>ورود / عضویت</span>
+        </RouterLink>
+
+        <button
+          class="icon-btn mobile-toggle"
+          type="button"
+          :aria-expanded="mobileOpen"
+          aria-label="باز کردن منوی ناوبری"
+          @click="mobileOpen = !mobileOpen"
+        >
+          <X v-if="mobileOpen" :size="20" />
+          <Menu v-else :size="20" />
+        </button>
       </div>
     </div>
   </header>
+
+  <!-- Non-Sticky Editorial Notice / Admin Highlights Ribbon -->
+  <div v-if="announcement || highlights.length" class="editorial-ribbon">
+    <div class="container ribbon-inner">
+      <template v-if="announcement">
+        <RouterLink v-if="announcement.link && !announcement.link.startsWith('http')" :to="announcement.link" class="ribbon-announcement">
+          <span class="ribbon-kicker">اطلاعیه</span>
+          <span>{{ announcement.text }}</span>
+          <ArrowLeft :size="13" />
+        </RouterLink>
+        <span v-else class="ribbon-announcement">
+          <span class="ribbon-kicker">اطلاعیه</span>
+          <span>{{ announcement.text }}</span>
+        </span>
+      </template>
+
+      <div v-if="highlights.length" class="ribbon-highlights">
+        <span class="ribbon-kicker">برگزیده‌ها</span>
+        <template v-for="(hl, idx) in highlights" :key="hl.id">
+          <span v-if="idx > 0" class="meta-sep" aria-hidden="true">·</span>
+          <a v-if="hl.url.startsWith('http')" :href="hl.url" target="_blank" rel="noopener" class="hl-link">
+            <span class="hl-tag">{{ hl.badge }}</span>
+            <span>{{ hl.title }}</span>
+          </a>
+          <RouterLink v-else :to="hl.url" class="hl-link">
+            <span class="hl-tag">{{ hl.badge }}</span>
+            <span>{{ hl.title }}</span>
+          </RouterLink>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Navigation Drawer with Scrim -->
+  <div v-if="mobileOpen" class="mobile-backdrop" aria-hidden="true" @click="mobileOpen = false" />
+  <aside v-if="mobileOpen" class="mobile-drawer" aria-label="منوی موبایل">
+    <div class="drawer-head">
+      <div class="brand-link">
+        <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
+        <span class="brand-title">{{ siteName }}</span>
+      </div>
+      <button type="button" class="icon-btn" aria-label="بستن منو" @click="mobileOpen = false">
+        <X :size="19" />
+      </button>
+    </div>
+    <nav class="mobile-links">
+      <template v-for="item in navItems" :key="item.id">
+        <RouterLink
+          v-if="!item.path.startsWith('http')"
+          :to="item.path"
+          class="mobile-link"
+          :class="{ 'mobile-active': item.path === '/' ? route.path === '/' : route.path.startsWith(item.path) }"
+        >
+          {{ item.label }}
+        </RouterLink>
+        <a v-else :href="item.path" target="_blank" rel="noopener" class="mobile-link">
+          {{ item.label }}
+        </a>
+      </template>
+    </nav>
+  </aside>
 </template>
 
 <style scoped>
 .site-header {
   position: sticky;
   top: 0;
-  z-index: 100;
-  background: color-mix(in srgb, var(--bg-card) 96%, transparent);
+  z-index: 120;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  background: color-mix(in srgb, var(--bg-card) 94%, transparent);
   border-bottom: 1px solid var(--border-color);
   backdrop-filter: blur(14px);
 }
 
-/* Tier 1 */
-.header-top {
-  padding-block: 8px;
-}
-.top-inner {
+.header-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 46px;
+  gap: 24px;
 }
-.brand-cluster {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
+
 .brand-link {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
+  white-space: nowrap;
   flex-shrink: 0;
 }
+
 .brand-logo {
-  width: 42px;
-  height: 42px;
-  border-radius: 11px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
   object-fit: cover;
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border-color);
   flex-shrink: 0;
 }
-.brand-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.3;
-}
+
 .brand-title {
-  font-size: 1.02rem;
+  font-size: 1.04rem;
   font-weight: 800;
+  letter-spacing: -0.015em;
   color: var(--text-main);
   white-space: nowrap;
 }
-.brand-sub {
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hub-pills {
+
+.desktop-nav {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
 }
-.hub-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 800;
-  transition: all 0.16s ease;
+
+.desktop-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-link {
+  position: relative;
+  padding: 8px 11px;
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--text-muted);
   white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 8px;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
-.youth-pill {
-  background: var(--accent-soft);
-  color: #8c5e04;
-  border: 1px solid rgba(212, 168, 71, 0.38);
+
+.nav-link:hover {
+  color: var(--text-main);
+  background: var(--bg-subtle);
 }
-[data-theme='dark'] .youth-pill { color: var(--accent); }
-.youth-pill:hover, .youth-active {
-  background: var(--accent);
-  color: #141108;
-}
-.basij-pill {
-  background: var(--primary-soft);
+
+.nav-active {
   color: var(--primary);
-  border: 1px solid rgba(15, 118, 110, 0.35);
+  font-weight: 700;
 }
-.basij-pill:hover, .basij-active {
+
+.nav-active::after {
+  content: '';
+  position: absolute;
+  right: 11px;
+  left: 11px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 2px;
   background: var(--primary);
-  color: #ffffff;
 }
 
 .header-actions {
@@ -270,165 +305,182 @@ const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !
   gap: 8px;
   flex-shrink: 0;
 }
-.user-profile-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  flex-shrink: 0;
+
+.user-btn {
+  min-height: 38px;
 }
+
 .user-name-text {
-  max-width: 140px;
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 .icon-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
   border: 1px solid var(--border-color);
-  background: var(--bg-card);
+  background: var(--bg-page);
   color: var(--text-main);
   display: grid;
   place-items: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.15s;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.icon-btn:hover { background: var(--bg-subtle); }
-.logout-btn:hover { color: var(--danger); border-color: rgba(220, 38, 38, 0.3); }
-.mobile-toggle { display: none; }
 
-/* Tier 2: Dedicated Navigation Strip */
-.nav-strip {
-  border-top: 1px solid var(--border-color);
-  background: color-mix(in srgb, var(--bg-subtle) 55%, var(--bg-card));
+.icon-btn:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
 }
-.desktop-nav {
+
+.logout-btn:hover {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+.mobile-toggle {
+  display: none;
+}
+
+/* Non-Sticky Editorial Ribbon */
+.editorial-ribbon {
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+  padding: 8px 0;
+}
+
+.ribbon-inner {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
-  padding-block: 5px;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
+.ribbon-announcement,
+.ribbon-highlights {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
-}
-.desktop-nav::-webkit-scrollbar { display: none; }
-.nav-link {
-  position: relative;
-  padding: 6px 11px;
-  border-radius: 9px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all 0.15s ease;
-}
-.nav-link:hover {
-  color: var(--primary);
-  background: var(--bg-card);
-}
-.nav-active {
-  color: var(--primary);
-  background: var(--bg-card);
-  font-weight: 700;
-  box-shadow: var(--shadow-sm);
+  max-width: 100%;
 }
 
-/* Tier 3: Highlights Bar */
-.highlights-bar {
-  background: var(--bg-subtle);
-  border-top: 1px solid var(--border-color);
-  padding: 5px 0;
-}
-.highlights-inner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  overflow: hidden;
-}
-.hl-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.78rem;
+.ribbon-kicker {
   font-weight: 800;
   color: var(--primary);
   white-space: nowrap;
-  flex-shrink: 0;
 }
-.hl-scroll {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.hl-scroll::-webkit-scrollbar { display: none; }
-.hl-chip {
+
+.hl-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  font-size: 0.78rem;
-  font-weight: 600;
+  gap: 5px;
   white-space: nowrap;
-  flex-shrink: 0;
-  transition: border-color 0.15s;
+  color: var(--text-main);
+  font-weight: 600;
 }
-.hl-chip:hover { border-color: var(--primary); color: var(--primary); }
-.hl-badge {
-  background: var(--accent-soft);
-  color: #946506;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-[data-theme='dark'] .hl-badge { color: var(--accent); }
 
-/* Mobile / Tablet Drawer */
+.hl-link:hover {
+  color: var(--primary);
+}
+
+.hl-tag {
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 0.76rem;
+}
+
+/* Mobile Drawer */
+.mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  z-index: 190;
+}
+
 .mobile-drawer {
-  border-top: 1px solid var(--border-color);
-  padding: 12px 0 16px;
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(300px, 84vw);
   background: var(--bg-card);
+  border-left: 1px solid var(--border-color);
+  z-index: 200;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-md);
 }
-.mobile-hubs {
-  display: none;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 6px;
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-color);
 }
+
 .mobile-links {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-.mobile-link {
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-weight: 600;
-  font-size: 0.92rem;
-}
-.mobile-link:hover, .mobile-active {
-  background: var(--primary-soft);
-  color: var(--primary);
+  overflow-y: auto;
 }
 
-@media (max-width: 980px) {
-  .nav-strip { display: none; }
-  .mobile-toggle { display: grid; }
-  .brand-sub { display: none; }
+.mobile-link {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.94rem;
+  color: var(--text-main);
+}
+
+.mobile-link:hover,
+.mobile-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+@media (max-width: 1024px) {
+  .desktop-nav {
+    display: none;
+  }
+  .mobile-toggle {
+    display: grid;
+    width: 42px;
+    height: 42px;
+  }
+  .site-header {
+    height: 60px;
+  }
 }
 
 @media (max-width: 640px) {
-  .brand-cluster .hub-pills { display: none; }
-  .mobile-hubs { display: flex; }
-  .user-name-text { max-width: 82px; }
+  .editorial-ribbon {
+    padding: 6px 0;
+  }
+  .ribbon-inner {
+    gap: 6px;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .user-name-text {
+    max-width: 74px;
+  }
 }
 </style>

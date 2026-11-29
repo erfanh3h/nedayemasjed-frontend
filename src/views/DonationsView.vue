@@ -185,9 +185,13 @@ async function handleDonate() {
         >
           <img v-if="camp.cover_image_url" :src="resolveMediaUrl(camp.cover_image_url)" :alt="camp.title" class="thumb" />
           <div class="camp-head">
-            <span class="badge">{{ camp.category }}</span>
-            <span class="badge badge-success">{{ camp.allow_guest ? 'مهمان و عضو' : 'ویژه اعضا' }}</span>
-            <span class="badge badge-accent">{{ pct(camp.collected_amount_toman, camp.goal_amount_toman) }}٪</span>
+            <div class="meta-inline">
+              <span class="meta-cat">{{ camp.category }}</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span class="meta-success">{{ camp.allow_guest ? 'مهمان و عضو' : 'ویژه اعضا' }}</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span class="meta-accent tabular">{{ pct(camp.collected_amount_toman, camp.goal_amount_toman) }}٪</span>
+            </div>
             <span v-if="selectedCampaign?.id === camp.id" class="selected-tag"><Check :size="13" /> انتخاب‌شده</span>
           </div>
           <h3>{{ camp.title }}</h3>
