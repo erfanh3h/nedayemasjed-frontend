@@ -252,11 +252,17 @@ async function saveProfile() {
         <div v-else class="list-stack">
           <div v-for="s in submissions" :key="s.id" class="list-row">
             <div>
-              <strong>{{ s.subject }}</strong>
-              <div class="muted small">{{ formatJalaliDate(s.created_at) }} • کد: <span dir="ltr">{{ s.tracking_code }}</span></div>
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+                <span v-if="s.type === 'admin_message'" class="badge badge-accent">پیام از مدیریت مسجد</span>
+                <strong>{{ s.subject }}</strong>
+              </div>
+              <div v-if="s.message" class="small" style="margin-top: 4px; color: var(--text-main); white-space: pre-line">{{ s.message }}</div>
+              <div class="muted small" style="margin-top: 3px">{{ formatJalaliDate(s.created_at) }} • کد: <span dir="ltr">{{ s.tracking_code }}</span></div>
               <div v-if="s.admin_note" class="small" style="color: var(--primary); margin-top: 4px">پاسخ مدیر: {{ s.admin_note }}</div>
             </div>
-            <span class="badge badge-neutral">{{ s.status === 'resolved' ? 'پاسخ‌داده‌شده' : s.status === 'in_progress' ? 'در بررسی' : 'جدید' }}</span>
+            <span class="badge" :class="s.type === 'admin_message' ? 'badge-success' : 'badge-neutral'">
+              {{ s.type === 'admin_message' ? 'دریافت‌شده' : s.status === 'resolved' ? 'پاسخ‌داده‌شده' : s.status === 'in_progress' ? 'در بررسی' : 'جدید' }}
+            </span>
           </div>
 
           <div v-for="f in faqs" :key="f.id" class="list-row">
