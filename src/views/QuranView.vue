@@ -374,7 +374,7 @@ onMounted(async () => {
 .ayah-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .ayah-arabic { line-height: 2.1; margin: 6px 0; font-weight: 600; }
 .ayah-fa { margin: 0; color: var(--text-muted); font-size: 0.94rem; line-height: 1.85; }
-.tasbih-card { position: sticky; top: 96px; }
+.tasbih-card { position: sticky; top: 126px; }
 .dev-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 .search-wrap { display: flex; align-items: center; gap: 8px; min-width: 260px; flex: 1; max-width: 380px; }
 .dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
