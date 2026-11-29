@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onActivated, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   ArrowLeft,
@@ -34,6 +34,7 @@ const PROVINCE_KEY = 'nedayemasjed_province_id'
 const selectedProvinceId = ref<string>(localStorage.getItem(PROVINCE_KEY) || 'qom')
 
 const loading = ref(true)
+const loadError = ref('')
 const bundle = ref<HomeBundle | null>(null)
 const zikrCount = ref(0)
 const zikrBusy = ref(false)
@@ -66,12 +67,29 @@ async function sendSalavat(amount = 1) {
   }
 }
 
-onMounted(async () => {
+async function loadHome(retries = 2) {
+  loading.value = true
+  loadError.value = ''
   try {
     bundle.value = await PublicApi.getHome()
     zikrCount.value = bundle.value.zikr_count || 0
+  } catch (err) {
+    if (retries > 0) {
+      setTimeout(() => loadHome(retries - 1), 1500)
+      return
+    }
+    loadError.value = err instanceof Error ? err.message : 'خطا در دریافت اطلاعات از سرور'
   } finally {
-    loading.value = false
+    if (bundle.value || loadError.value) {
+      loading.value = false
+    }
+  }
+}
+
+onMounted(() => loadHome(2))
+onActivated(() => {
+  if (!bundle.value && !loading.value) {
+    loadHome(1)
   }
 })
 </script>
@@ -83,6 +101,14 @@ onMounted(async () => {
       <div class="skeleton" style="height: 180px" />
       <div class="skeleton" style="height: 180px" />
       <div class="skeleton" style="height: 180px" />
+    </div>
+  </div>
+
+  <div v-else-if="loadError" class="container section">
+    <div class="card empty-state">
+      <h3 style="margin-top: 0">ارتباط با سرور برقرار نشد</h3>
+      <p class="muted">{{ loadError }}</p>
+      <button class="btn btn-primary" style="margin-top: 12px" @click="loadHome(1)">تلاش مجدد</button>
     </div>
   </div>
 
