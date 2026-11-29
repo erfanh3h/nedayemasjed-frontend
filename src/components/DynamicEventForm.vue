@@ -292,9 +292,11 @@ async function handleSubmit() {
             type="button"
             class="pill-btn"
             :class="{ active: paymentMethod === 'gateway' }"
-            @click="paymentMethod = 'gateway'"
+            :disabled="!directGatewayReady"
+            :title="directGatewayReady ? 'پرداخت آنلاین از طریق درگاه بانکی' : 'درگاه پرداخت مستقیم در حال حاضر غیرفعال است'"
+            @click="directGatewayReady && (paymentMethod = 'gateway')"
           >
-            درگاه مستقیم
+            {{ directGatewayReady ? 'درگاه مستقیم' : 'درگاه مستقیم (غیرفعال)' }}
           </button>
         </div>
 
@@ -324,7 +326,7 @@ async function handleSubmit() {
         </div>
       </div>
 
-      <button type="submit" class="btn btn-primary" :disabled="submitting || Boolean(uploadingField)">
+      <button type="submit" class="btn btn-primary" :disabled="submitting || Boolean(uploadingField) || (event.is_paid && event.price_toman > 0 && paymentMethod === 'gateway' && !directGatewayReady)">
         {{ submitting ? 'در حال ثبت...' : event.action_label || 'تایید و ثبت' }}
       </button>
     </form>

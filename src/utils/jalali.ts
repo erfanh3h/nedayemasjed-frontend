@@ -265,3 +265,49 @@ export function parseDateStringToJalali(
 
   return null
 }
+
+export const JALALI_WEEKDAYS_LONG = [
+  'یکشنبه',
+  'دوشنبه',
+  'سه‌شنبه',
+  'چهارشنبه',
+  'پنج‌شنبه',
+  'جمعه',
+  'شنبه',
+] as const
+
+/**
+ * Formats a Date into deterministic pure-RTL Persian Jalali string.
+ * Examples:
+ *   withWeekday: true  -> 'یکشنبه، ۸ آذر ۱۴۰۵'
+ *   withWeekday: false -> '۸ آذر ۱۴۰۵'
+ */
+export function formatJalaliRtlDate(
+  date: Date,
+  options?: { withWeekday?: boolean; useIranTz?: boolean },
+): string {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '—'
+  let gy: number
+  let gm: number
+  let gd: number
+  let weekdayIdx: number
+  if (options?.useIranTz) {
+    // Shift UTC timestamp by +03:30 (210 minutes) for Iran Standard Time
+    const iranDate = new Date(date.getTime() + 210 * 60 * 1000)
+    gy = iranDate.getUTCFullYear()
+    gm = iranDate.getUTCMonth() + 1
+    gd = iranDate.getUTCDate()
+    weekdayIdx = iranDate.getUTCDay()
+  } else {
+    gy = date.getFullYear()
+    gm = date.getMonth() + 1
+    gd = date.getDate()
+    weekdayIdx = date.getDay()
+  }
+  const j = gregorianToJalali(gy, gm, gd)
+  const datePart = `${toPersianDigits(j.jd)} ${JALALI_MONTHS[j.jm - 1]} ${toPersianDigits(j.jy)}`
+  if (options?.withWeekday) {
+    return `${JALALI_WEEKDAYS_LONG[weekdayIdx]}، ${datePart}`
+  }
+  return datePart
+}

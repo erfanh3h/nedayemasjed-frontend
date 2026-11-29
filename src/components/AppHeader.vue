@@ -23,9 +23,20 @@ const mobileOpen = ref(false)
 const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !== false)
 const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !== false)
 
+const DEFAULT_NAV_LINKS = [
+  { id: 'home', label: 'خانه', path: '/', open_new_tab: false, visible: true, order: 1 },
+  { id: 'news', label: 'اخبار', path: '/news', open_new_tab: false, visible: true, order: 2 },
+  { id: 'events', label: 'رویدادها', path: '/events', open_new_tab: false, visible: true, order: 3 },
+  { id: 'donations', label: 'نذورات و حمایت', path: '/donations', open_new_tab: false, visible: true, order: 4 },
+  { id: 'transparency', label: 'شفافیت مالی', path: '/transparency', open_new_tab: false, visible: true, order: 5 },
+  { id: 'quran', label: 'قرآن و ادعیه', path: '/quran', open_new_tab: false, visible: true, order: 6 },
+  { id: 'contact', label: 'تماس و پیگیری', path: '/contact', open_new_tab: false, visible: true, order: 7 },
+]
+
 // Normal main navigation items (excludes /basij & /youth since they are stacked to the top priority bar)
 const mainNavItems = computed(() => {
-  const links = appStore.settings?.navigation_links || []
+  const raw = appStore.settings?.navigation_links
+  const links = raw && raw.length > 0 ? raw : DEFAULT_NAV_LINKS
   return [...links]
     .filter((l) => l.visible && l.path !== '/basij' && l.path !== '/youth')
     .sort((a, b) => a.order - b.order)
@@ -147,7 +158,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <!-- Zone 1: Brand Wordmark -->
         <RouterLink to="/" class="brand-link" :title="siteName">
           <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
-          <span class="brand-title">{{ siteName }}</span>
+          <span class="brand-copy">
+            <span class="brand-title">{{ siteName }}</span>
+            <span class="brand-sub">پایگاه فرهنگی و خدماتی</span>
+          </span>
         </RouterLink>
 
         <!-- Zone 2: Balanced Normal Navigation Links -->
@@ -310,7 +324,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 }
 
 .top-stack-inner {
-  min-height: 38px;
+  width: min(1200px, calc(100% - 32px));
+  margin-inline: auto;
+  min-height: 40px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -422,54 +438,81 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 /* Tier 2: Main Navigation Bar */
 .site-header {
-  height: 60px;
-  background: color-mix(in srgb, var(--bg-card) 92%, transparent);
-  backdrop-filter: blur(14px);
+  height: 66px;
+  background: color-mix(in srgb, var(--bg-card) 94%, transparent);
+  backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border-color);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
   display: flex;
   align-items: center;
 }
 
 .header-inner {
+  width: min(1200px, calc(100% - 32px));
+  margin-inline: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  width: 100%;
+  gap: 20px;
 }
 
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   flex-shrink: 0;
+  padding: 4px 6px 4px 10px;
+  border-radius: 12px;
+  transition: background-color 0.16s ease;
+}
+
+.brand-link:hover {
+  background: var(--bg-subtle);
 }
 
 .brand-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   object-fit: cover;
-  border: 1px solid var(--border-color);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 26%, var(--border-color));
+  box-shadow: 0 2px 6px rgba(13, 110, 99, 0.12);
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
 }
 
 .brand-title {
-  font-size: 1rem;
+  font-size: 1.02rem;
   font-weight: 800;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: var(--text-main);
   white-space: nowrap;
 }
 
+.brand-sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .desktop-nav {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  flex: 1;
+  gap: 3px;
   min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
+  padding: 4px 5px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
 }
 
 .desktop-nav::-webkit-scrollbar {
@@ -478,31 +521,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .nav-link {
   position: relative;
-  padding: 8px 11px;
-  font-size: 0.85rem;
+  padding: 7px 12px;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--text-muted);
   white-space: nowrap;
   border-radius: 8px;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .nav-link:hover {
   color: var(--text-main);
-  background: var(--bg-subtle);
+  background: color-mix(in srgb, var(--bg-card) 70%, transparent);
 }
 
 .nav-active {
   color: var(--primary);
+  background: var(--bg-card);
   font-weight: 700;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
 }
 
 .nav-active::after {
   content: '';
   position: absolute;
-  bottom: 0;
-  right: 11px;
-  left: 11px;
+  bottom: 3px;
+  right: 14px;
+  left: 14px;
   height: 2px;
   border-radius: 2px;
   background: var(--primary);

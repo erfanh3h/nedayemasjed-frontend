@@ -178,7 +178,7 @@ export class PublicApi {
   }
 
   static getRecentDonations(): Promise<{
-    items: Array<{ id: string; donor_name: string; target_title: string; amount_toman: number; verified_at: string }>
+    items: Array<{ id: string; target_title: string; amount_toman: number; verified_at: string }>
   }> {
     return this.request('/api/public/donations/recent')
   }

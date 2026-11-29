@@ -66,11 +66,11 @@ async function submit() {
         </div>
         <template v-else>
           <div class="field">
-            <label>نام و نام خانوادگی (مهمان) *</label>
+            <label>نام و نام خانوادگی *</label>
             <input v-model="guestName" class="input" required placeholder="نام کامل" />
           </div>
           <div class="field">
-            <label>شماره موبایل (مهمان) *</label>
+            <label>شماره موبایل *</label>
             <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
           </div>
         </template>

@@ -1,3 +1,4 @@
+import { formatJalaliRtlDate } from './jalali'
 export interface IranProvince {
   id: string
   name: string
@@ -139,12 +140,7 @@ export function calculateIranPrayerTimes(provinceId = 'qom', date = new Date()):
   const jafariMidnight = sunset + fixHour(fajr - sunset) / 2
   void midnight
 
-  const jalaliDate = new Intl.DateTimeFormat('fa-IR', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  }).format(date)
+  const jalaliDate = formatJalaliRtlDate(date, { withWeekday: true, useIranTz: true })
 
   // Compute remaining time until next Adhan (using Iran UTC+3:30 wall clock)
   const utcMinutes = date.getUTCHours() * 60 + date.getUTCMinutes()

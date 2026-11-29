@@ -111,11 +111,11 @@ async function lookupTracking() {
           <template v-if="!appStore.user">
             <div class="grid-inputs">
               <div class="field">
-                <label>نام و نام خانوادگی (مهمان) *</label>
+                <label>نام و نام خانوادگی *</label>
                 <input v-model="guestName" class="input" required placeholder="نام شما" />
               </div>
               <div class="field">
-                <label>شماره موبایل (مهمان) *</label>
+                <label>شماره موبایل *</label>
                 <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
               </div>
             </div>
@@ -153,7 +153,7 @@ async function lookupTracking() {
           <div class="res-row"><span>نوع درخواست:</span><strong>{{ trackResult.kind === 'payment' ? 'تراکنش پرداخت' : 'ثبت‌نام رویداد' }}</strong></div>
           <div class="res-row"><span>عنوان:</span><strong>{{ trackResult.title }}</strong></div>
           <div v-if="trackResult.amount_toman" class="res-row"><span>مبلغ:</span><strong>{{ formatToman(Number(trackResult.amount_toman)) }}</strong></div>
-          <div class="res-row"><span>نام:</span><strong>{{ trackResult.full_name }} ({{ trackResult.actor_type === 'user' ? 'عضو' : 'مهمان' }})</strong></div>
+          <div v-if="trackResult.kind !== 'payment' && trackResult.full_name" class="res-row"><span>نام:</span><strong>{{ trackResult.full_name }} ({{ trackResult.actor_type === 'user' ? 'عضو' : 'مهمان' }})</strong></div>
           <div class="res-row"><span>وضعیت:</span><span class="badge badge-success">{{ trackResult.status }}</span></div>
           <div v-if="trackResult.ref_id" class="res-row"><span>کد ارجاع بانکی:</span><strong dir="ltr">{{ trackResult.ref_id }}</strong></div>
           <div v-if="trackResult.created_at" class="res-row"><span>تاریخ:</span><span>{{ formatJalaliDate(String(trackResult.created_at)) }}</span></div>

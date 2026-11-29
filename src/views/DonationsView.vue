@@ -1,37 +1,52 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
-import { Check, CheckCircle2, Copy, CreditCard, HeartHandshake, Upload, UserCheck } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  HeartHandshake,
+  Lock,
+  ShieldCheck,
+  Upload,
+  UserCheck,
+} from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
-import type { CampaignItem, PaymentItem } from '../types'
+import type { CampaignItem } from '../types'
 import { formatJalaliDate, formatToman, resolveMediaUrl } from '../utils/format'
+import { toEnglishDigits, toPersianDigits } from '../utils/jalali'
 
 defineOptions({ name: 'DonationsView' })
 
 const route = useRoute()
 const campaigns = ref<CampaignItem[]>([])
-const recentDonors = ref<Array<{ id: string; donor_name: string; target_title: string; amount_toman: number; verified_at: string }>>([])
-const selectedCategory = ref('')
+const recentDonations = ref<Array<{ id: string; target_title: string; amount_toman: number; verified_at: string }>>([])
 const selectedCampaignId = ref('')
-const amount = ref<number>(100000)
+const selectedCategory = ref('')
+const amount = ref(100000)
 const guestName = ref('')
 const guestMobile = ref('')
-const isAnonymous = ref(false)
 const note = ref('')
-
 const paymentMethod = ref<'card_transfer' | 'gateway'>('card_transfer')
 const receiptFile = ref<File | null>(null)
 const receiptPreview = ref('')
 const trackingRef = ref('')
 const submitting = ref(false)
-const cardResult = ref<{ payment: PaymentItem; auto_approved: boolean; message: string } | null>(null)
+const cardResult = ref<{
+  payment: { tracking_code: string; status: string }
+  auto_approved: boolean
+  message: string
+} | null>(null)
 
 const categoryOptions = computed(() => {
-  const fromSettings = appStore.settings?.campaign_categories || []
-  if (fromSettings.length) return [...fromSettings].sort((a, b) => a.order - b.order).map((c) => c.label)
-  return Array.from(new Set(campaigns.value.map((c) => c.category)))
+  const set = new Set<string>()
+  campaigns.value.forEach((c) => {
+    if (c.category) set.add(c.category)
+  })
+  return Array.from(set)
 })
 
 const filteredCampaigns = computed(() => {
@@ -40,56 +55,93 @@ const filteredCampaigns = computed(() => {
 })
 
 const selectedCampaign = computed(
-  () =>
-    filteredCampaigns.value.find((c) => c.id === selectedCampaignId.value || c.slug === selectedCampaignId.value) ||
-    filteredCampaigns.value[0] ||
-    null,
+  () => filteredCampaigns.value.find((c) => c.id === selectedCampaignId.value) || filteredCampaigns.value[0] || null,
 )
 
-const cardNumber = computed(() => appStore.settings?.features?.card_number || '6037997750024359')
-const formattedCard = computed(() => cardNumber.value.replace(/(\d{4})(?=\d)/g, '$1-'))
-const directGatewayReady = computed(
-  () =>
-    Boolean(appStore.settings?.features?.enable_direct_gateway) ||
-    appStore.settings?.features?.active_payment_gateway === 'sandbox',
-)
+const cardNumber = computed(() => appStore.settings?.features?.card_number || '6037-9975-9910-2040')
+const formattedCard = computed(() => {
+  const digits = cardNumber.value.replace(/\D/g, '')
+  return digits.length === 16 ? digits.replace(/(\d{4})(?=\d)/g, '$1 - ') : cardNumber.value
+})
+const directGatewayReady = computed(() => Boolean(appStore.settings?.features?.enable_direct_gateway))
+
+const canSubmit = computed(() => {
+  if (submitting.value || !selectedCampaign.value) return false
+  if (paymentMethod.value === 'gateway' && !directGatewayReady.value) return false
+  return true
+})
+
+watch(directGatewayReady, (ready) => {
+  if (!ready && paymentMethod.value === 'gateway') {
+    paymentMethod.value = 'card_transfer'
+  }
+}, { immediate: true })
+
+watch(filteredCampaigns, (list) => {
+  if (list.length && !list.some((c) => c.id === selectedCampaignId.value)) {
+    selectedCampaignId.value = list[0].id
+  }
+})
 
 function pct(collected: number, goal: number): number {
-  if (!goal || goal <= 0) return 100
+  if (!goal || goal <= 0) return 0
   return Math.min(100, Math.round((collected / goal) * 100))
 }
 
-function copyText(val: string, msg = 'کپی شد.') {
-  navigator.clipboard.writeText(val)
+function copyText(text: string, msg: string) {
+  navigator.clipboard.writeText(text)
   appStore.toast(msg, 'info')
 }
 
 function handleReceiptSelect(ev: Event) {
-  const file = (ev.target as HTMLInputElement).files?.[0] || null
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
   receiptFile.value = file
-  receiptPreview.value = file ? URL.createObjectURL(file) : ''
+  receiptPreview.value = URL.createObjectURL(file)
+}
+
+function selectPaymentMethod(method: 'card_transfer' | 'gateway') {
+  if (method === 'gateway' && !directGatewayReady.value) return
+  paymentMethod.value = method
 }
 
 async function loadData() {
   const [cRes, rRes] = await Promise.all([PublicApi.getCampaigns(), PublicApi.getRecentDonations()])
   campaigns.value = cRes.items
-  recentDonors.value = rRes.items
-  const querySlug = String(route.query.campaign || '')
-  const matched = campaigns.value.find((c) => c.slug === querySlug || c.id === querySlug)
+  recentDonations.value = rRes.items
+  const slugQuery = String(route.query.campaign || '')
+  const matched = cRes.items.find((c) => c.slug === slugQuery) || cRes.items[0]
   if (matched) {
     selectedCampaignId.value = matched.id
-  } else if (campaigns.value.length > 0 && !selectedCampaignId.value) {
-    selectedCampaignId.value = campaigns.value[0].id
+    if (matched.preset_amounts?.length) amount.value = matched.preset_amounts[1] || matched.preset_amounts[0]
   }
 }
 
-onMounted(loadData)
-
 async function handleDonate() {
   if (!selectedCampaign.value) return
+  if (Number(amount.value) < 1000) {
+    appStore.toast('حداقل مبلغ مشارکت ۱٬۰۰۰ تومان است.', 'error')
+    return
+  }
+
+  const normalizedName = guestName.value.trim()
+  const normalizedMobile = toEnglishDigits(guestMobile.value.trim()).replace(/[\s-]/g, '')
+
+  if (!appStore.user) {
+    if (normalizedName.length < 2) {
+      appStore.toast('لطفاً نام و نام خانوادگی خود را وارد کنید.', 'error')
+      return
+    }
+    if (!/^09\d{9}$/.test(normalizedMobile)) {
+      appStore.toast('لطفاً شماره موبایل معتبر (۱۱ رقم با شروع ۰۹) وارد کنید.', 'error')
+      return
+    }
+  }
+
   if (paymentMethod.value === 'card_transfer') {
     if (!receiptFile.value) {
-      appStore.toast('لطفاً تصویر فیش واریزی را بارگذاری کنید.', 'error')
+      appStore.toast('لطفاً تصویر فیش واریزی کارت به کارت را انتخاب کنید.', 'error')
       return
     }
     submitting.value = true
@@ -98,23 +150,23 @@ async function handleDonate() {
       fd.append('purpose', 'donation')
       fd.append('target_id', selectedCampaign.value.id)
       fd.append('amount_toman', String(Number(amount.value)))
-      fd.append('receipt_file', receiptFile.value)
-      fd.append('tracking_ref', trackingRef.value)
       fd.append('description', note.value || `حمایت از ${selectedCampaign.value.title}`)
-      fd.append('is_anonymous_public', String(isAnonymous.value))
+      fd.append('tracking_reference', trackingRef.value)
+      fd.append('is_anonymous_public', 'true')
       if (!appStore.user) {
-        fd.append('guest_name', guestName.value)
-        fd.append('guest_mobile', guestMobile.value)
+        fd.append('guest_name', normalizedName)
+        fd.append('guest_mobile', normalizedMobile)
       }
+      fd.append('receipt', receiptFile.value)
       const res = await PublicApi.submitCardTransfer(fd)
       cardResult.value = res
       receiptFile.value = null
       receiptPreview.value = ''
       trackingRef.value = ''
-      appStore.toast(res.message, res.auto_approved ? 'success' : 'info')
+      appStore.toast(res.message, 'success')
       await loadData()
     } catch (err) {
-      appStore.toast(err instanceof Error ? err.message : 'خطا در ثبت فیش', 'error')
+      appStore.toast(err instanceof Error ? err.message : 'خطا در ثبت فیش واریزی', 'error')
     } finally {
       submitting.value = false
     }
@@ -122,7 +174,10 @@ async function handleDonate() {
   }
 
   if (!directGatewayReady.value) {
-    appStore.toast(appStore.settings?.features?.direct_gateway_note || 'درگاه مستقیم هنوز فعال نشده است.', 'info')
+    appStore.toast(
+      appStore.settings?.features?.direct_gateway_note || 'درگاه پرداخت مستقیم بانکی در حال حاضر غیرفعال است.',
+      'info',
+    )
     return
   }
 
@@ -133,9 +188,9 @@ async function handleDonate() {
       target_id: selectedCampaign.value.id,
       amount_toman: Number(amount.value),
       description: note.value || `حمایت از ${selectedCampaign.value.title}`,
-      guest_name: appStore.user ? undefined : guestName.value,
-      guest_mobile: appStore.user ? undefined : guestMobile.value,
-      is_anonymous_public: isAnonymous.value,
+      guest_name: appStore.user ? undefined : normalizedName,
+      guest_mobile: appStore.user ? undefined : normalizedMobile,
+      is_anonymous_public: true,
       callback_url: `${window.location.origin}/payment/callback`,
     })
     window.location.href = res.payment_url
@@ -145,6 +200,8 @@ async function handleDonate() {
     submitting.value = false
   }
 }
+
+onMounted(loadData)
 </script>
 
 <template>
@@ -152,7 +209,12 @@ async function handleDonate() {
     <div class="section-header">
       <div>
         <h1 class="section-title">نذورات، صدقات و حمایت‌های مردمی</h1>
-        <p class="section-subtitle">مشارکت آنلاین به روش کارت به کارت یا درگاه بانکی — <RouterLink to="/transparency" style="color: var(--primary); font-weight: 700">مشاهده کارنامه شفافیت مالی</RouterLink></p>
+        <p class="section-subtitle">
+          مشارکت آنلاین در پویش‌های مسجد —
+          <RouterLink to="/transparency" style="color: var(--primary); font-weight: 700">
+            مشاهده کارنامه شفافیت مالی
+          </RouterLink>
+        </p>
       </div>
       <ShareBar title="نذورات و پویش‌های مردمی ندای مسجد" />
     </div>
@@ -188,9 +250,9 @@ async function handleDonate() {
             <div class="meta-inline">
               <span class="meta-cat">{{ camp.category }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="meta-success">{{ camp.allow_guest ? 'مهمان و عضو' : 'ویژه اعضا' }}</span>
+              <span class="meta-success">{{ camp.allow_guest ? 'عمومی' : 'ویژه اعضا' }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="meta-accent tabular">{{ pct(camp.collected_amount_toman, camp.goal_amount_toman) }}٪</span>
+              <span class="meta-accent tabular">{{ toPersianDigits(pct(camp.collected_amount_toman, camp.goal_amount_toman)) }}٪</span>
             </div>
             <span v-if="selectedCampaign?.id === camp.id" class="selected-tag"><Check :size="13" /> انتخاب‌شده</span>
           </div>
@@ -206,18 +268,26 @@ async function handleDonate() {
         </div>
 
         <div class="card" style="margin-top: 8px">
-          <h3 style="margin-top: 0">تازه‌ترین مشارکت‌های تاییدشده</h3>
-          <div v-if="recentDonors.length === 0" class="muted">هنوز مشارکتی ثبت نشده است.</div>
+          <div class="recent-head">
+            <h3 style="margin: 0">تازه‌ترین مشارکت‌های تاییدشده</h3>
+            <span class="privacy-chip">
+              <ShieldCheck :size="14" />
+              بدون نمایش نام پرداخت‌کننده
+            </span>
+          </div>
+          <div v-if="recentDonations.length === 0" class="muted">هنوز مشارکتی ثبت نشده است.</div>
           <div v-else class="donor-list">
-            <div v-for="d in recentDonors" :key="d.id" class="donor-row">
-              <div style="display: flex; align-items: center; gap: 10px">
-                <div class="avatar-dot">{{ d.donor_name.slice(0, 1) }}</div>
+            <div v-for="d in recentDonations" :key="d.id" class="donor-row">
+              <div class="donor-info">
+                <div class="contrib-icon" aria-hidden="true">
+                  <HeartHandshake :size="17" />
+                </div>
                 <div>
-                  <strong>{{ d.donor_name }}</strong>
-                  <div class="muted small">{{ d.target_title }} • {{ formatJalaliDate(d.verified_at) }}</div>
+                  <strong class="contrib-title">{{ d.target_title }}</strong>
+                  <div class="muted small">{{ formatJalaliDate(d.verified_at) }}</div>
                 </div>
               </div>
-              <span class="badge badge-success">{{ formatToman(d.amount_toman) }}</span>
+              <span class="badge badge-success tabular">{{ formatToman(d.amount_toman) }}</span>
             </div>
           </div>
         </div>
@@ -266,23 +336,39 @@ async function handleDonate() {
 
           <div v-if="appStore.user" class="logged-info">
             <UserCheck :size="18" />
-            <span>پرداخت با نام: <strong>{{ appStore.user.full_name }}</strong> ({{ appStore.user.mobile }})</span>
+            <span>اطلاعات ثبت‌شده: <strong>{{ appStore.user.full_name }}</strong> ({{ appStore.user.mobile }})</span>
           </div>
           <template v-else>
             <div class="field">
-              <label>نام و نام خانوادگی (مهمان) *</label>
-              <input v-model="guestName" class="input" required placeholder="نام خیر گرامی" />
+              <label for="donor-full-name">نام و نام خانوادگی *</label>
+              <input
+                id="donor-full-name"
+                v-model="guestName"
+                class="input"
+                required
+                minlength="2"
+                placeholder="مثلاً علی رضایی"
+              />
             </div>
             <div class="field">
-              <label>شماره موبایل (مهمان) *</label>
-              <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
+              <label for="donor-mobile">شماره موبایل *</label>
+              <input
+                id="donor-mobile"
+                v-model="guestMobile"
+                class="input"
+                dir="ltr"
+                type="tel"
+                inputmode="numeric"
+                required
+                placeholder="09123456789"
+              />
             </div>
           </template>
 
-          <label class="check-row">
-            <input v-model="isAnonymous" type="checkbox" />
-            <span>نام من در فهرست عمومی به صورت «نیکوکار ناشناس» نمایش داده شود</span>
-          </label>
+          <div class="privacy-note">
+            <ShieldCheck :size="15" />
+            <span>اطلاعات شما صرفاً برای ثبت و پیگیری رسید محفوظ می‌ماند و نام هیچ پرداخت‌کننده‌ای در صفحات عمومی نمایش داده نمی‌شود.</span>
+          </div>
 
           <div class="field">
             <label>نیت یا یادداشت (اختیاری)</label>
@@ -295,32 +381,31 @@ async function handleDonate() {
               type="button"
               class="pill-btn"
               :class="{ active: paymentMethod === 'card_transfer' }"
-              @click="paymentMethod = 'card_transfer'"
+              @click="selectPaymentMethod('card_transfer')"
             >
               <CreditCard :size="14" /> کارت به کارت (فعال)
             </button>
             <button
               type="button"
-              class="pill-btn"
-              :class="{ active: paymentMethod === 'gateway' }"
-              @click="paymentMethod = 'gateway'"
+              class="pill-btn gateway-tab"
+              :class="{ active: paymentMethod === 'gateway', 'is-disabled': !directGatewayReady }"
+              :disabled="!directGatewayReady"
+              :title="directGatewayReady ? 'پرداخت آنلاین از طریق درگاه بانکی' : 'درگاه پرداخت مستقیم در حال حاضر غیرفعال است'"
+              @click="selectPaymentMethod('gateway')"
             >
-              درگاه پرداخت مستقیم
+              <Lock v-if="!directGatewayReady" :size="13" />
+              <span>{{ directGatewayReady ? 'درگاه پرداخت مستقیم' : 'درگاه مستقیم (غیرفعال)' }}</span>
             </button>
           </div>
 
           <div v-if="paymentMethod === 'card_transfer'" class="card-transfer-box">
             <div class="card-num-row">
-              <div>
-                <div class="muted small">شماره کارت جهت واریز:</div>
-                <div class="card-digits" dir="ltr">{{ formattedCard }}</div>
-              </div>
+              <span dir="ltr" class="card-digits">{{ formattedCard }}</span>
               <button type="button" class="btn btn-outline btn-sm" @click="copyText(cardNumber, 'شماره کارت کپی شد.')">
-                <Copy :size="14" /> کپی شماره کارت
+                <Copy :size="13" /> کپی شماره کارت
               </button>
             </div>
-            <div class="muted small">به نام: <strong>{{ appStore.settings?.features?.card_holder_name || 'پایگاه فرهنگی ندای مسجد' }}</strong></div>
-
+            <div class="muted small">به نام: {{ appStore.settings?.features?.card_holder_name || 'پایگاه فرهنگی ندای مسجد' }}</div>
             <label class="receipt-upload">
               <Upload :size="16" />
               <span>تصویر فیش واریزی را انتخاب کنید *</span>
@@ -338,14 +423,16 @@ async function handleDonate() {
             }}
           </div>
 
-          <button type="submit" class="btn btn-primary" :disabled="submitting">
+          <button type="submit" class="btn btn-primary" :disabled="!canSubmit">
             <HeartHandshake :size="18" />
             {{
               submitting
                 ? 'در حال ثبت و بررسی...'
                 : paymentMethod === 'card_transfer'
                   ? `ثبت فیش ${formatToman(amount)}`
-                  : `پرداخت آنلاین ${formatToman(amount)}`
+                  : !directGatewayReady
+                    ? 'درگاه پرداخت مستقیم غیرفعال است'
+                    : `پرداخت آنلاین ${formatToman(amount)}`
             }}
           </button>
         </form>
@@ -365,9 +452,9 @@ async function handleDonate() {
   margin-right: auto; display: inline-flex; align-items: center; gap: 4px;
   font-size: 0.78rem; font-weight: 700; color: var(--primary);
 }
-.thumb { width: 100%; height: 160px; object-fit: cover; border-radius: 12px; }
+.thumb { width: 100%; height: 170px; object-fit: cover; border-radius: 12px; }
 .progress-nums { display: flex; justify-content: space-between; font-size: 0.84rem; color: var(--text-muted); }
-.checkout-box { position: sticky; top: 105px; }
+.checkout-box { position: sticky; top: 112px; }
 .pay-form { display: flex; flex-direction: column; gap: 14px; }
 .selected-banner { padding: 10px 12px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); font-size: 0.9rem; }
 .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -378,8 +465,20 @@ async function handleDonate() {
 .preset-pill.active { background: var(--primary); border-color: var(--primary); color: #fff; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .logged-info { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; background: var(--bg-subtle); font-size: 0.88rem; }
-.check-row { display: flex; align-items: center; gap: 8px; font-size: 0.84rem; }
+.privacy-note {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px;
+  background: var(--primary-soft); color: var(--primary); font-size: 0.8rem; line-height: 1.65;
+}
+.privacy-note svg { flex-shrink: 0; margin-top: 2px; }
 .method-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gateway-tab.is-disabled,
+.gateway-tab:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border-color: var(--border-color);
+}
 .card-transfer-box {
   padding: 14px; border-radius: 14px; background: var(--bg-subtle);
   display: flex; flex-direction: column; gap: 10px;
@@ -394,12 +493,26 @@ async function handleDonate() {
 .gateway-notice { padding: 12px; border-radius: 10px; background: var(--accent-soft); font-size: 0.86rem; }
 .success-result { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 16px 8px; }
 .code-box { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--bg-subtle); }
-.donor-list { display: flex; flex-direction: column; gap: 12px; }
-.donor-row { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--border-color); gap: 10px; }
-.avatar-dot {
-  width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft); color: var(--primary);
-  display: grid; place-items: center; font-weight: 800; flex-shrink: 0;
+.recent-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 14px;
 }
+.privacy-chip {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 0.76rem; font-weight: 700;
+  padding: 4px 10px; border-radius: 8px; background: var(--primary-soft); color: var(--primary);
+}
+.donor-list { display: flex; flex-direction: column; gap: 12px; }
+.donor-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding-bottom: 11px; border-bottom: 1px solid var(--border-color); gap: 10px;
+}
+.donor-row:last-child { border-bottom: none; padding-bottom: 0; }
+.donor-info { display: flex; align-items: center; gap: 10px; }
+.contrib-icon {
+  width: 36px; height: 36px; border-radius: 10px; background: var(--primary-soft); color: var(--primary);
+  display: grid; place-items: center; flex-shrink: 0;
+}
+.contrib-title { display: block; font-size: 0.92rem; color: var(--text-main); }
 .muted { color: var(--text-muted); margin: 0; }
 .small { font-size: 0.8rem; }
 </style>

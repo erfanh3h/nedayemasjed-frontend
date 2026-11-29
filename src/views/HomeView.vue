@@ -352,6 +352,14 @@ onActivated(() => {
             :to="`/events/${evt.slug}`"
             class="card card-interactive event-card"
           >
+            <div v-if="evt.cover_image_url" class="event-media">
+              <img
+                :src="resolveMediaUrl(evt.cover_image_url)"
+                :alt="evt.title"
+                class="event-img"
+                loading="lazy"
+              />
+            </div>
             <div class="meta-inline">
               <span class="meta-cat">{{ eventCategoryLabel(evt.category) }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
@@ -1058,5 +1066,26 @@ onActivated(() => {
   .hero-actions .btn {
     width: 100%;
   }
+}
+
+.event-media {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  margin-bottom: 4px;
+}
+
+.event-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+
+.event-card:hover .event-img {
+  transform: scale(1.03);
 }
 </style>

@@ -1,3 +1,5 @@
+import { formatJalaliRtlDate } from './jalali'
+
 export function formatToman(amount: number): string {
   return `${new Intl.NumberFormat('fa-IR').format(amount || 0)} تومان`
 }
@@ -10,11 +12,7 @@ export function formatJalaliDate(iso?: string | null): string {
   if (!iso) return '—'
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return iso
-  return new Intl.DateTimeFormat('fa-IR', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  }).format(date)
+  return formatJalaliRtlDate(date, { withWeekday: false })
 }
 
 export function postCategoryLabel(cat: string): string {

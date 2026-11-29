@@ -73,7 +73,6 @@ async function confirmSandbox(outcome: 'OK' | 'NOK') {
         <div class="receipt-table">
           <div class="r-row"><span>موضوع:</span><strong>{{ payment.target_title }}</strong></div>
           <div class="r-row"><span>مبلغ:</span><strong>{{ formatToman(payment.amount_toman) }}</strong></div>
-          <div class="r-row"><span>پرداخت‌کننده:</span><strong>{{ payment.full_name }} ({{ payment.mobile }})</strong></div>
         </div>
         <div class="btn-row">
           <button class="btn btn-primary" @click="confirmSandbox('OK')">تایید و پرداخت موفق</button>
@@ -87,7 +86,6 @@ async function confirmSandbox(outcome: 'OK' | 'NOK') {
         <div class="receipt-table">
           <div class="r-row"><span>موضوع:</span><strong>{{ payment.target_title }}</strong></div>
           <div class="r-row"><span>مبلغ:</span><strong>{{ formatToman(payment.amount_toman) }}</strong></div>
-          <div class="r-row"><span>پرداخت‌کننده:</span><strong>{{ payment.full_name }}</strong></div>
           <div class="r-row">
             <span>کد پیگیری:</span>
             <span style="display: inline-flex; align-items: center; gap: 6px">

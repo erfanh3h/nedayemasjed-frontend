@@ -383,6 +383,7 @@ export interface TransparencyReport {
     donations_toman: number
     events_toman: number
     total_toman: number
+    cumulative_toman?: number
     count: number
   }>
   by_method: Array<{
@@ -404,6 +405,13 @@ export interface TransparencyReport {
     label: string
     count: number
     total_toman: number
+    share_percent: number
+  }>
+  by_category?: Array<{
+    category: string
+    count: number
+    collected_toman: number
+    goal_toman: number
     share_percent: number
   }>
   campaigns: Array<{

@@ -1,15 +1,33 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { BookHeart, BookOpen, Compass, Heart, RotateCcw, Search, Sparkles } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import {
+  BookCheck,
+  BookHeart,
+  BookOpen,
+  CalendarClock,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Heart,
+  RotateCcw,
+  Search,
+  Sparkles,
+} from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
+import { KHATM_DUA_VERSES, KHATM_ETIQUETTE, KHATM_HADITHS, QURAN_JUZ_LIST } from '../data/khatmQuran'
+import { SAHIFA_CATEGORIES, SAHIFA_DUAS } from '../data/sahifaSajjadiya'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type { DevotionalTextItem, QuranSurahDetail, QuranSurahMeta } from '../types'
 import { formatNumberFa } from '../utils/format'
+import { formatJalaliRtlDate, toPersianDigits } from '../utils/jalali'
 
 defineOptions({ name: 'QuranView' })
 
-type HubTab = 'quran' | 'sahifa' | 'mafatih' | 'nahj' | 'salavat'
+type HubTab = 'quran' | 'sahifa' | 'khatm' | 'salavat'
+
 const activeTab = ref<HubTab>('quran')
 
 // Quran state
@@ -20,10 +38,136 @@ const surahDetail = ref<QuranSurahDetail | null>(null)
 const loadingQuran = ref(true)
 const fontSize = ref(24)
 
-// Devotional Texts state
-const devotionalItems = ref<DevotionalTextItem[]>([])
-const loadingDevotional = ref(false)
-const devotionalSearch = ref('')
+// Sahifa Sajjadiya reader state (all 54 Duas — Quran-like reader)
+const sahifaCategory = ref<string>('همه دعاها')
+const sahifaSearch = ref('')
+const selectedDuaNumber = ref(1)
+const sahifaFontSize = ref(23)
+const showSahifaTranslation = ref(true)
+const extraSahifaItems = ref<DevotionalTextItem[]>([])
+
+const filteredSahifaDuas = computed(() => {
+  const q = sahifaSearch.value.trim().toLowerCase()
+  return SAHIFA_DUAS.filter((dua) => {
+    const matchCat = sahifaCategory.value === 'همه دعاها' || dua.category === sahifaCategory.value
+    if (!matchCat) return false
+    if (!q) return true
+    return (
+      dua.titleFa.toLowerCase().includes(q) ||
+      dua.titleAr.toLowerCase().includes(q) ||
+      dua.summary.toLowerCase().includes(q) ||
+      String(dua.number) === q ||
+      toPersianDigits(dua.number) === q ||
+      dua.verses.some((v) => v.arabic.includes(q) || v.persian.toLowerCase().includes(q))
+    )
+  })
+})
+
+const selectedDua = computed(() => {
+  return (
+    filteredSahifaDuas.value.find((d) => d.number === selectedDuaNumber.value) ||
+    SAHIFA_DUAS.find((d) => d.number === selectedDuaNumber.value) ||
+    SAHIFA_DUAS[0]
+  )
+})
+
+const currentDuaIndex = computed(() =>
+  filteredSahifaDuas.value.findIndex((d) => d.number === selectedDua.value.number),
+)
+
+watch(filteredSahifaDuas, (list) => {
+  if (list.length && !list.some((d) => d.number === selectedDuaNumber.value)) {
+    selectedDuaNumber.value = list[0].number
+  }
+})
+
+function prevSahifaDua() {
+  if (currentDuaIndex.value > 0) {
+    selectedDuaNumber.value = filteredSahifaDuas.value[currentDuaIndex.value - 1].number
+  }
+}
+
+function nextSahifaDua() {
+  if (currentDuaIndex.value >= 0 && currentDuaIndex.value < filteredSahifaDuas.value.length - 1) {
+    selectedDuaNumber.value = filteredSahifaDuas.value[currentDuaIndex.value + 1].number
+  }
+}
+
+// Khatm-e-Quran state (persisted in localStorage)
+const KHATM_STORAGE_KEY = 'nedayemasjed_khatm_juz_v1'
+const KHATM_NIYYAT_KEY = 'nedayemasjed_khatm_niyyat_v1'
+const completedJuzs = ref<number[]>([])
+const khatmNiyyat = ref('')
+const paceDays = ref<10 | 15 | 30 | 60>(30)
+
+function loadKhatmFromStorage() {
+  try {
+    const raw = localStorage.getItem(KHATM_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        completedJuzs.value = parsed.filter((n) => typeof n === 'number' && n >= 1 && n <= 30)
+      }
+    }
+    const savedNiyyat = localStorage.getItem(KHATM_NIYYAT_KEY)
+    if (savedNiyyat) khatmNiyyat.value = savedNiyyat
+  } catch {
+    // ignore storage access errors
+  }
+}
+
+watch(
+  completedJuzs,
+  (val) => {
+    try {
+      localStorage.setItem(KHATM_STORAGE_KEY, JSON.stringify(val))
+    } catch {
+      // ignore
+    }
+  },
+  { deep: true },
+)
+
+watch(khatmNiyyat, (val) => {
+  try {
+    localStorage.setItem(KHATM_NIYYAT_KEY, val)
+  } catch {
+    // ignore
+  }
+})
+
+function toggleJuz(juzNum: number) {
+  if (completedJuzs.value.includes(juzNum)) {
+    completedJuzs.value = completedJuzs.value.filter((n) => n !== juzNum)
+  } else {
+    completedJuzs.value = [...completedJuzs.value, juzNum].sort((a, b) => a - b)
+  }
+}
+
+function resetKhatm() {
+  completedJuzs.value = []
+  appStore.toast('جدول ختم قرآن مجدداً از ابتدا تنظیم شد.', 'info')
+}
+
+const khatmProgressPercent = computed(() => Math.round((completedJuzs.value.length / 30) * 100))
+
+const remainingJuzCount = computed(() => Math.max(0, 30 - completedJuzs.value.length))
+
+const dailyPagesTarget = computed(() => Math.max(1, Math.round(604 / paceDays.value)))
+
+const estimatedFinishDate = computed(() => {
+  if (remainingJuzCount.value === 0) return 'ختم کامل شده است'
+  const juzPerDay = 30 / paceDays.value
+  const daysNeeded = Math.ceil(remainingJuzCount.value / juzPerDay)
+  const target = new Date(Date.now() + daysNeeded * 24 * 60 * 60 * 1000)
+  return formatJalaliRtlDate(target, { withWeekday: true, useIranTz: true })
+})
+
+async function jumpToJuzRecitation(startSurah: number) {
+  activeTab.value = 'quran'
+  await loadSurah(startSurah)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
 
 // Tasbih Hazrat Zahra (34 - 33 - 33) & Global Salavat Counter
 const tasbihCount = ref(0)
@@ -38,40 +182,22 @@ const tasbihStage = computed(() => {
   return { label: 'تسبیحات کامل شد — التماس دعا', target: 100, step: 100 }
 })
 
-const visibleDevotional = computed(() => {
-  if (!['sahifa', 'mafatih', 'nahj'].includes(activeTab.value)) return []
-  const q = devotionalSearch.value.trim().toLowerCase()
-  return devotionalItems.value.filter(
-    (item) =>
-      item.collection === activeTab.value &&
-      (!q ||
-        item.title.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q) ||
-        item.text_fa.toLowerCase().includes(q)),
-  )
-})
-
 const tabMeta = computed(() => {
   const map: Record<HubTab, { title: string; subtitle: string; badge: string }> = {
     quran: {
       title: 'قرآن کریم (متن عربی + ترجمه فارسی)',
-      subtitle: 'انتخاب تمام ۱۱۴ سوره همراه با صوت تلاوت و بزرگنمایی خوانا',
+      subtitle: 'انتخاب تمام ۱۱۴ سوره همراه با صوت تلاوت و تنظیم اندازه خط',
       badge: 'وحی الهی',
     },
     sahifa: {
-      title: 'صحیفه سجادیه (زبور آل محمد)',
-      subtitle: 'منتخب نیایش‌های عارفانه و دعاهای امام سجاد (ع) قابل مدیریت از پنل',
-      badge: 'نیایش و اخلاق',
+      title: 'صحیفه سجادیه کامل (۵۴ دعای امام سجاد ع)',
+      subtitle: 'مطالعه بندبه‌بند متن عربی و ترجمه روان فارسی همانند قرائت‌گر قرآن کریم',
+      badge: 'زبور آل محمد',
     },
-    mafatih: {
-      title: 'مفاتیح الجنان (دعاها و زیارات برگزیده)',
-      subtitle: 'دعاهای روزانه، دعای فرج، عهد، کمیل و زیارت عاشورا با ترجمه',
-      badge: 'ادعیه و زیارات',
-    },
-    nahj: {
-      title: 'نهج‌البلاغه (خطبه‌ها، نامه‌ها و حکمت‌ها)',
-      subtitle: 'گزیده‌های راهبردی و اخلاقی از کلام امیرالمؤمنین امام علی (ع)',
-      badge: 'کلام علوی',
+    khatm: {
+      title: 'ختم قرآن کریم (برنامه‌ریز ۳۰ جزء، آداب و دعای ختم)',
+      subtitle: 'پیگیری شخصی ۳۰ جزء قرآن، محاسبه زمان اتمام ختم، احادیث فضیلت و دعای ختم قرآن',
+      badge: 'انس با قرآن',
     },
     salavat: {
       title: 'صلوات‌شمار جمعی مسجد و تسبیحات حضرت زهرا (س)',
@@ -112,238 +238,510 @@ async function loadSurah(num: number) {
   }
 }
 
-async function loadDevotional() {
-  loadingDevotional.value = true
+async function loadExtraSahifa() {
   try {
-    const res = await PublicApi.getDevotional()
-    devotionalItems.value = res.items
-  } finally {
-    loadingDevotional.value = false
+    const res = await PublicApi.getDevotional('sahifa')
+    extraSahifaItems.value = res.items || []
+  } catch {
+    extraSahifaItems.value = []
   }
 }
 
 onMounted(async () => {
-  const defaultNum = appStore.settings?.features?.quran_default_surah || 1
-  const defaultEd = appStore.settings?.features?.quran_translation || 'fa.makarem'
-  translationEdition.value = defaultEd
-  const [metaRes, zikrRes] = await Promise.all([
-    PublicApi.getQuranSurahs(),
-    PublicApi.getZikr(),
-    loadDevotional(),
+  loadKhatmFromStorage()
+  const [surahRes, zikrRes] = await Promise.all([
+    PublicApi.getQuranSurahs().catch(() => ({ items: [] })),
+    PublicApi.getZikr().catch(() => ({ count: 0 })),
   ])
-  surahs.value = metaRes.items
+  surahs.value = surahRes.items
   globalSalavat.value = zikrRes.count
-  await loadSurah(defaultNum)
+  await Promise.all([loadSurah(1), loadExtraSahifa()])
 })
 </script>
 
 <template>
   <div class="container section">
-    <div class="card spiritual-hero">
-      <div class="hero-top">
-        <div>
-          <span class="badge badge-accent"><Sparkles :size="13" /> کتابخانه نور و معنویت ندای مسجد</span>
-          <h1 style="margin: 10px 0 6px">قرآن کریم، صحیفه سجادیه، مفاتیح، نهج‌البلاغه و صلوات‌شمار</h1>
-          <p class="muted" style="max-width: 66ch; margin: 0">{{ tabMeta.subtitle }}</p>
-        </div>
-        <ShareBar title="قرآن کریم، ادعیه و صلوات‌شمار ندای مسجد" />
+    <div class="section-header">
+      <div>
+        <h1 class="section-title">قرآن کریم، صحیفه سجادیه، ختم قرآن و ذکر</h1>
+        <p class="section-subtitle">همراه معنوی جامع برای تلاوت قرآن، مطالعه ۵۴ دعای صحیفه سجادیه و برنامه‌ریزی ختم قرآن</p>
       </div>
-
-      <div class="spiritual-tabs">
-        <button class="tab-pill" :class="{ active: activeTab === 'quran' }" @click="activeTab = 'quran'">
-          <BookOpen :size="16" /> قرآن کریم
-        </button>
-        <button class="tab-pill" :class="{ active: activeTab === 'sahifa' }" @click="activeTab = 'sahifa'">
-          <BookHeart :size="16" /> صحیفه سجادیه
-        </button>
-        <button class="tab-pill" :class="{ active: activeTab === 'mafatih' }" @click="activeTab = 'mafatih'">
-          <Compass :size="16" /> مفاتیح الجنان
-        </button>
-        <button class="tab-pill" :class="{ active: activeTab === 'nahj' }" @click="activeTab = 'nahj'">
-          <Sparkles :size="16" /> نهج‌البلاغه
-        </button>
-        <button class="tab-pill" :class="{ active: activeTab === 'salavat' }" @click="activeTab = 'salavat'">
-          <Heart :size="16" /> صلوات‌شمار ({{ formatNumberFa(globalSalavat) }})
-        </button>
-      </div>
+      <ShareBar title="قرآن کریم، صحیفه سجادیه و ختم قرآن — ندای مسجد" />
     </div>
 
-    <!-- Tab 1: Quran -->
-    <div v-if="activeTab === 'quran'" class="quran-layout">
-      <div class="card">
-        <div class="quran-toolbar">
-          <div class="tool-group">
-            <label class="small muted">سوره:</label>
+    <!-- Spiritual Hub Tabs -->
+    <div class="hub-tabs">
+      <button type="button" class="hub-tab" :class="{ active: activeTab === 'quran' }" @click="activeTab = 'quran'">
+        <BookOpen :size="17" />
+        <span>قرآن کریم</span>
+      </button>
+      <button type="button" class="hub-tab" :class="{ active: activeTab === 'sahifa' }" @click="activeTab = 'sahifa'">
+        <BookHeart :size="17" />
+        <span>صحیفه سجادیه (۵۴ دعا)</span>
+      </button>
+      <button type="button" class="hub-tab" :class="{ active: activeTab === 'khatm' }" @click="activeTab = 'khatm'">
+        <BookCheck :size="17" />
+        <span>ختم قرآن</span>
+      </button>
+      <button type="button" class="hub-tab" :class="{ active: activeTab === 'salavat' }" @click="activeTab = 'salavat'">
+        <Sparkles :size="17" />
+        <span>صلوات‌شمار و تسبیحات</span>
+      </button>
+    </div>
+
+    <!-- Active Tab Hero Banner -->
+    <div class="card tab-banner">
+      <div class="tab-banner-head">
+        <span class="badge badge-accent">{{ tabMeta.badge }}</span>
+        <span v-if="activeTab === 'sahifa'" class="muted small">
+          {{ toPersianDigits(filteredSahifaDuas.length) }} از ۵۴ دعا
+        </span>
+        <span v-else-if="activeTab === 'khatm'" class="muted small">
+          پیشرفت فعلی: {{ toPersianDigits(completedJuzs.length) }} از ۳۰ جزء ({{ toPersianDigits(khatmProgressPercent) }}٪)
+        </span>
+      </div>
+      <h2>{{ tabMeta.title }}</h2>
+      <p class="muted">{{ tabMeta.subtitle }}</p>
+    </div>
+
+    <!-- TAB 1: QURAN READER -->
+    <template v-if="activeTab === 'quran'">
+      <div class="card controls-bar">
+        <div class="control-item">
+          <label>انتخاب سوره</label>
+          <select
+            class="select"
+            :value="selectedSurahNum"
+            @change="loadSurah(Number(($event.target as HTMLSelectElement).value))"
+          >
+            <option v-for="s in surahs" :key="s.number" :value="s.number">
+              {{ toPersianDigits(s.number) }}. {{ s.name }} ({{ toPersianDigits(s.ayahCount) }} آیه)
+            </option>
+          </select>
+        </div>
+        <div class="control-item">
+          <label>مترجم فارسی</label>
+          <select v-model="translationEdition" class="select" @change="loadSurah(selectedSurahNum)">
+            <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
+            <option value="fa.ansarian">استاد حسین انصاریان</option>
+          </select>
+        </div>
+        <div class="control-item">
+          <label>اندازه خط عربی</label>
+          <div class="zoom-row">
+            <button type="button" class="btn btn-outline btn-sm" @click="fontSize = Math.max(18, fontSize - 2)">A-</button>
+            <span class="tabular">{{ toPersianDigits(fontSize) }}px</span>
+            <button type="button" class="btn btn-outline btn-sm" @click="fontSize = Math.min(36, fontSize + 2)">A+</button>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="loadingQuran" class="card empty-state">در حال بارگذاری سوره و آیات...</div>
+
+      <div v-else-if="surahDetail" class="card surah-sheet">
+        <div class="surah-head">
+          <span class="badge badge-primary">سوره شماره {{ toPersianDigits(surahDetail.number) }}</span>
+          <h2 class="surah-arabic">{{ surahDetail.name }}</h2>
+          <p class="muted">
+            {{ surahDetail.persianName }} • {{ toPersianDigits(surahDetail.ayahs.length) }} آیه
+          </p>
+        </div>
+
+        <div class="ayah-list">
+          <div v-for="ayah in surahDetail.ayahs" :key="ayah.numberInSurah" class="ayah-row">
+            <div class="ayah-top">
+              <span class="ayah-num">آیه {{ toPersianDigits(ayah.numberInSurah) }}</span>
+              <audio v-if="ayah.audio" :src="ayah.audio" controls preload="none" class="ayah-audio" />
+            </div>
+            <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">{{ ayah.arabic }}</p>
+            <p class="ayah-fa">{{ ayah.translation }}</p>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- TAB 2: SAHIFA SAJJADIYA — COMPLETE 54 DUAS QURAN-LIKE READER -->
+    <template v-else-if="activeTab === 'sahifa'">
+      <div class="card sahifa-controls">
+        <div class="filter-pills">
+          <button
+            v-for="cat in SAHIFA_CATEGORIES"
+            :key="cat"
+            type="button"
+            class="pill-btn"
+            :class="{ active: sahifaCategory === cat }"
+            @click="sahifaCategory = cat"
+          >
+            {{ cat }}
+          </button>
+        </div>
+
+        <div class="controls-bar-inner">
+          <div class="control-item">
+            <label>انتخاب از ۵۴ دعای صحیفه</label>
             <select
-              :value="selectedSurahNum"
               class="select"
-              style="min-width: 190px"
-              @change="loadSurah(Number(($event.target as HTMLSelectElement).value))"
+              :value="selectedDua.number"
+              @change="selectedDuaNumber = Number(($event.target as HTMLSelectElement).value)"
             >
-              <option v-for="s in surahs" :key="s.number" :value="s.number">
-                {{ formatNumberFa(s.number) }}. {{ s.persianName }} ({{ formatNumberFa(s.ayahCount) }} آیه)
+              <option v-for="dua in filteredSahifaDuas" :key="dua.number" :value="dua.number">
+                دعای {{ toPersianDigits(dua.number) }} — {{ dua.titleFa }}
               </option>
             </select>
           </div>
 
-          <div class="tool-group">
-            <label class="small muted">ترجمه:</label>
-            <select v-model="translationEdition" class="select" @change="loadSurah(selectedSurahNum)">
-              <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
-              <option value="fa.ansarian">استاد حسین انصاریان</option>
-            </select>
-          </div>
-
-          <div class="tool-group">
-            <button class="btn btn-outline btn-sm" @click="fontSize = Math.max(18, fontSize - 2)">آ-</button>
-            <button class="btn btn-outline btn-sm" @click="fontSize = Math.min(36, fontSize + 2)">آ+</button>
-          </div>
-        </div>
-
-        <div v-if="loadingQuran" class="skeleton" style="height: 320px; margin-top: 16px" />
-        <div v-else-if="surahDetail" class="ayah-list">
-          <h2 class="surah-heading">{{ surahDetail.name }}</h2>
-          <div v-for="ay in surahDetail.ayahs" :key="ay.numberInSurah" class="ayah-item">
-            <div class="ayah-top">
-              <span class="badge">آیه {{ formatNumberFa(ay.numberInSurah) }}</span>
-              <audio
-                v-if="appStore.settings?.features?.quran_show_audio !== false && ay.audio"
-                :src="ay.audio"
-                controls
-                preload="none"
-                style="height: 32px"
-              />
+          <div class="control-item">
+            <label>جستجو در عنوان و متن دعاها</label>
+            <div class="search-inline">
+              <Search :size="16" class="search-ico" />
+              <input v-model="sahifaSearch" class="input search-inp" placeholder="مثلاً: مکارم اخلاق، توبه، والدین..." />
             </div>
-            <p class="ayah-arabic" dir="rtl" :style="{ fontSize: `${fontSize}px` }">{{ ay.arabic }}</p>
-            <p class="ayah-fa">{{ ay.translation }}</p>
+          </div>
+
+          <div class="control-item">
+            <label>تنظیمات خوانش</label>
+            <div class="zoom-row">
+              <button type="button" class="btn btn-outline btn-sm" @click="sahifaFontSize = Math.max(18, sahifaFontSize - 2)">
+                A-
+              </button>
+              <span class="tabular">{{ toPersianDigits(sahifaFontSize) }}px</span>
+              <button type="button" class="btn btn-outline btn-sm" @click="sahifaFontSize = Math.min(34, sahifaFontSize + 2)">
+                A+
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                :title="showSahifaTranslation ? 'پنهان‌کردن ترجمه' : 'نمایش ترجمه'"
+                @click="showSahifaTranslation = !showSahifaTranslation"
+              >
+                <Eye v-if="showSahifaTranslation" :size="14" />
+                <EyeOff v-else :size="14" />
+                <span>ترجمه</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Compact Tasbih Widget in sidebar -->
-      <div class="card tasbih-card">
-        <div style="display: flex; align-items: center; gap: 8px">
-          <Sparkles :size="20" color="var(--accent)" />
-          <h3 style="margin: 0">تسبیحات حضرت زهرا (س)</h3>
-        </div>
-        <h2 style="color: var(--primary); margin: 14px 0 6px">{{ tasbihStage.label }}</h2>
-        <p class="muted">{{ formatNumberFa(tasbihStage.step) }} از {{ formatNumberFa(tasbihStage.target) }} (کل: {{ formatNumberFa(tasbihCount) }})</p>
-        <div class="progress-track" style="margin-block: 14px">
-          <div class="progress-fill" :style="{ width: `${tasbihCount}%` }" />
-        </div>
-        <div style="display: flex; gap: 10px">
-          <button class="btn btn-primary" style="flex: 1; padding-block: 14px; font-size: 1.05rem" @click="tapTasbih">
-            {{ tasbihCount >= 100 ? 'شروع مجدد' : 'ثبت ذکر' }}
-          </button>
-          <button class="btn btn-outline" title="بازنشانی" @click="tasbihCount = 0">
-            <RotateCcw :size="17" />
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tabs 2, 3, 4: Sahifa Sajjadiya / Mafatih / Nahj -->
-    <div v-else-if="activeTab !== 'salavat'">
-      <div class="card dev-toolbar">
-        <div>
-          <h2 style="margin: 0">{{ tabMeta.title }}</h2>
-          <span class="muted small">{{ formatNumberFa(visibleDevotional.length) }} فراز آماده مطالعه</span>
-        </div>
-        <div class="search-wrap">
-          <Search :size="16" class="muted" />
-          <input v-model="devotionalSearch" class="input" placeholder="جستجو در عنوان یا متن فارسی..." />
-        </div>
+      <div v-if="filteredSahifaDuas.length === 0" class="card empty-state">
+        دعایی با این جستجو یا دسته‌بندی یافت نشد.
       </div>
 
-      <div v-if="loadingDevotional" class="skeleton" style="height: 240px" />
-      <div v-else-if="visibleDevotional.length === 0" class="card muted">هنوز فرازی برای این جستجو یا بخش ثبت نشده است.</div>
-      <div v-else class="dev-grid">
-        <article v-for="item in visibleDevotional" :key="item.id" class="card dev-card">
-          <div class="dev-head">
-            <span class="badge badge-accent">{{ item.category }}</span>
-            <span class="muted small">{{ item.source }}</span>
+      <div v-else class="sahifa-layout">
+        <!-- 54-Dua Index Sidebar -->
+        <aside class="card sahifa-index" aria-label="فهرست ۵۴ دعای صحیفه سجادیه">
+          <div class="index-head">
+            <strong>فهرست ۵۴ دعا</strong>
+            <span class="muted small">{{ toPersianDigits(filteredSahifaDuas.length) }} مورد</span>
           </div>
-          <h3 style="margin: 8px 0 10px; color: var(--primary)">{{ item.title }}</h3>
-          <p v-if="item.text_ar" class="dev-arabic" dir="rtl">{{ item.text_ar }}</p>
-          <p class="dev-fa">{{ item.text_fa }}</p>
+          <div class="index-list">
+            <button
+              v-for="dua in filteredSahifaDuas"
+              :key="dua.number"
+              type="button"
+              class="index-item"
+              :class="{ active: dua.number === selectedDua.number }"
+              @click="selectedDuaNumber = dua.number"
+            >
+              <span class="index-num">{{ toPersianDigits(dua.number) }}</span>
+              <span class="index-text">
+                <strong>{{ dua.titleFa }}</strong>
+                <small>{{ dua.category }}</small>
+              </span>
+            </button>
+          </div>
+        </aside>
+
+        <!-- Quran-Style Dua Sheet -->
+        <article class="card surah-sheet sahifa-sheet">
+          <div class="surah-head">
+            <div class="dua-badges">
+              <span class="badge badge-primary">دعای {{ toPersianDigits(selectedDua.number) }} از ۵۴</span>
+              <span class="badge badge-accent">{{ selectedDua.category }}</span>
+            </div>
+            <h2 class="surah-arabic">{{ selectedDua.titleAr }}</h2>
+            <h3 class="dua-title-fa">{{ selectedDua.titleFa }}</h3>
+            <p class="muted">{{ selectedDua.summary }}</p>
+            <div class="bismillah-line">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</div>
+          </div>
+
+          <div class="ayah-list">
+            <div v-for="verse in selectedDua.verses" :key="verse.id" class="ayah-row">
+              <div class="ayah-top">
+                <span class="ayah-num">فراز {{ toPersianDigits(verse.id) }}</span>
+              </div>
+              <p class="ayah-ar" :style="{ fontSize: `${sahifaFontSize}px` }">{{ verse.arabic }}</p>
+              <p v-if="showSahifaTranslation" class="ayah-fa">{{ verse.persian }}</p>
+            </div>
+          </div>
+
+          <div class="dua-nav-footer">
+            <button
+              type="button"
+              class="btn btn-outline"
+              :disabled="currentDuaIndex <= 0"
+              @click="prevSahifaDua"
+            >
+              <ChevronRight :size="16" />
+              <span>دعای قبلی</span>
+            </button>
+            <span class="muted small tabular">
+              دعای {{ toPersianDigits(selectedDua.number) }} از ۵۴
+            </span>
+            <button
+              type="button"
+              class="btn btn-primary"
+              :disabled="currentDuaIndex < 0 || currentDuaIndex >= filteredSahifaDuas.length - 1"
+              @click="nextSahifaDua"
+            >
+              <span>دعای بعدی</span>
+              <ChevronLeft :size="16" />
+            </button>
+          </div>
         </article>
       </div>
-    </div>
 
-    <!-- Tab 5: Collective Salavat & Tasbih -->
-    <div v-else class="salavat-grid">
-      <div class="card salavat-card">
-        <span class="badge badge-success">ذکر جمعی زنده نمازگزاران</span>
-        <h2 style="margin: 12px 0 4px">{{ appStore.settings?.features?.zikr_title || 'صلوات‌شمار جمعی ندای مسجد' }}</h2>
-        <p class="salavat-phrase">{{ appStore.settings?.features?.zikr_phrase || 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ وَعَجِّلْ فَرَجَهُمْ' }}</p>
-
-        <div class="counter-display">
-          <div>
-            <span class="muted small">مجموع صلوات ثبت‌شده مسجد</span>
-            <strong class="counter-num">{{ formatNumberFa(globalSalavat) }}</strong>
+      <!-- Optional extra admin-managed Sahifa notes -->
+      <div v-if="extraSahifaItems.length" class="card" style="margin-top: 20px">
+        <h3 style="margin-top: 0">شرح‌ها و فرازهای منتخب پایگاه مسجد</h3>
+        <div class="extra-list">
+          <div v-for="item in extraSahifaItems" :key="item.id" class="extra-item">
+            <div class="meta-inline">
+              <span class="meta-cat">{{ item.category || 'صحیفه سجادیه' }}</span>
+              <span v-if="item.source" class="muted small">• {{ item.source }}</span>
+            </div>
+            <h4>{{ item.title }}</h4>
+            <p v-if="item.text_ar" class="ayah-ar" style="font-size: 1.35rem">{{ item.text_ar }}</p>
+            <p class="ayah-fa">{{ item.text_fa }}</p>
           </div>
-          <div>
-            <span class="muted small">سهم امروز شما در این نشست</span>
-            <strong class="counter-sub">{{ formatNumberFa(personalSalavat) }}</strong>
+        </div>
+      </div>
+    </template>
+
+    <!-- TAB 3: KHATM-E-QURAN -->
+    <template v-else-if="activeTab === 'khatm'">
+      <!-- Progress & Pace Calculator Row -->
+      <div class="khatm-top-grid">
+        <div class="card khatm-progress-card">
+          <div class="khatm-card-head">
+            <div>
+              <h3 style="margin: 0">پیشرفت ختم قرآن شما</h3>
+              <p class="muted small">وضعیت اجزاء به صورت خودکار روی مرورگر شما ذخیره می‌شود</p>
+            </div>
+            <button
+              v-if="completedJuzs.length > 0"
+              type="button"
+              class="btn btn-outline btn-sm"
+              @click="resetKhatm"
+            >
+              <RotateCcw :size="14" />
+              <span>شروع ختم جدید</span>
+            </button>
+          </div>
+
+          <div class="khatm-big-stat">
+            <strong class="tabular">{{ toPersianDigits(completedJuzs.length) }} <small>/ ۳۰ جزء</small></strong>
+            <span class="badge badge-primary tabular">{{ toPersianDigits(khatmProgressPercent) }}٪ تکمیل‌شده</span>
+          </div>
+
+          <div class="progress-track" style="height: 11px">
+            <div class="progress-fill" :style="{ width: `${khatmProgressPercent}%` }" />
+          </div>
+
+          <div class="niyyat-field">
+            <label for="khatm-niyyat">نیت یا هدیه ثواب این ختم (اختیاری)</label>
+            <input
+              id="khatm-niyyat"
+              v-model="khatmNiyyat"
+              class="input"
+              placeholder="مثلاً: به نیت سلامتی امام زمان (عج) و شادی روح شهدا و درگذشتگان..."
+            />
           </div>
         </div>
 
-        <div class="salavat-actions">
-          <button class="btn btn-primary salavat-main-btn" :disabled="sendingSalavat" @click="sendSalavat(1)">
-            <Heart :size="20" /> فرستادن ۱ صلوات
-          </button>
-          <button class="btn btn-accent" :disabled="sendingSalavat" @click="sendSalavat(10)">
-            +۱۰ صلوات
-          </button>
-          <button class="btn btn-outline" :disabled="sendingSalavat" @click="sendSalavat(100)">
-            +۱۰۰ صلوات
-          </button>
+        <div class="card khatm-planner-card">
+          <div class="planner-title">
+            <CalendarClock :size="19" color="var(--primary)" />
+            <h3 style="margin: 0">برنامه‌ریز زمانی ختم قرآن</h3>
+          </div>
+          <p class="muted small">سرعت تلاوت روزانه خود را انتخاب کنید تا تاریخ تقریبی اتمام ختم محاسبه شود:</p>
+
+          <div class="pace-pills">
+            <button
+              v-for="opt in [
+                { days: 10 as const, label: '۱۰ روزه (۳ جزء/روز)' },
+                { days: 15 as const, label: '۱۵ روزه (۲ جزء/روز)' },
+                { days: 30 as const, label: '۳۰ روزه (۱ جزء/روز)' },
+                { days: 60 as const, label: '۶۰ روزه (نیم جزء/روز)' },
+              ]"
+              :key="opt.days"
+              type="button"
+              class="pill-btn"
+              :class="{ active: paceDays === opt.days }"
+              @click="paceDays = opt.days"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+
+          <div class="planner-summary">
+            <div class="plan-stat">
+              <span class="muted small">میانگین صفحات روزانه</span>
+              <strong class="tabular">حدود {{ toPersianDigits(dailyPagesTarget) }} صفحه</strong>
+            </div>
+            <div class="plan-stat">
+              <span class="muted small">اجزاء باقی‌مانده</span>
+              <strong class="tabular">{{ toPersianDigits(remainingJuzCount) }} جزء</strong>
+            </div>
+            <div class="plan-stat plan-stat-wide">
+              <span class="muted small">تاریخ تقریبی اتمام ختم</span>
+              <strong class="finish-date">{{ estimatedFinishDate }}</strong>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="card">
-        <div style="display: flex; align-items: center; gap: 8px">
-          <Sparkles :size="20" color="var(--accent)" />
-          <h3 style="margin: 0">تسبیحات حضرت زهرا (سلام‌الله‌علیها)</h3>
+      <!-- 30 Juz Interactive Checklist Grid -->
+      <div class="card" style="margin-bottom: 20px">
+        <div class="khatm-card-head" style="margin-bottom: 14px">
+          <div>
+            <h3 style="margin: 0">جدول تعاملی ۳۰ جزء قرآن کریم</h3>
+            <p class="muted small">روی هر جزء کلیک کنید تا تیک تلاوت بخورد، یا با دکمه «تلاوت» مستقیم به سوره آغازین بروید</p>
+          </div>
         </div>
-        <h2 style="color: var(--primary); margin: 16px 0 6px">{{ tasbihStage.label }}</h2>
-        <p class="muted">{{ formatNumberFa(tasbihStage.step) }} از {{ formatNumberFa(tasbihStage.target) }} (کل: {{ formatNumberFa(tasbihCount) }})</p>
-        <div class="progress-track" style="margin-block: 16px">
-          <div class="progress-fill" :style="{ width: `${tasbihCount}%` }" />
-        </div>
-        <div style="display: flex; gap: 10px">
-          <button class="btn btn-primary" style="flex: 1; padding-block: 14px; font-size: 1.05rem" @click="tapTasbih">
-            {{ tasbihCount >= 100 ? 'شروع مجدد تسبیحات' : 'ثبت ذکر تسبیح' }}
-          </button>
-          <button class="btn btn-outline" title="بازنشانی" @click="tasbihCount = 0">
-            <RotateCcw :size="17" />
-          </button>
+
+        <div class="juz-grid">
+          <div
+            v-for="item in QURAN_JUZ_LIST"
+            :key="item.juz"
+            class="juz-card"
+            :class="{ done: completedJuzs.includes(item.juz) }"
+            @click="toggleJuz(item.juz)"
+          >
+            <div class="juz-head">
+              <span class="juz-badge">
+                <Check v-if="completedJuzs.includes(item.juz)" :size="14" />
+                <span v-else>{{ toPersianDigits(item.juz) }}</span>
+              </span>
+              <strong>{{ item.title }}</strong>
+            </div>
+            <div class="juz-range">{{ item.rangeLabel }}</div>
+            <div class="juz-foot">
+              <span class="muted small">~{{ toPersianDigits(item.pagesApprox) }} صفحه</span>
+              <button
+                type="button"
+                class="juz-read-btn"
+                @click.stop="jumpToJuzRecitation(item.startSurah)"
+              >
+                تلاوت این جزء
+              </button>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+
+      <!-- Etiquette & Hadiths -->
+      <div class="khatm-info-grid">
+        <div class="card">
+          <h3 style="margin-top: 0">آداب و مستحبات ختم قرآن</h3>
+          <div class="etiquette-list">
+            <div v-for="(et, idx) in KHATM_ETIQUETTE" :key="et.title" class="etiquette-item">
+              <span class="et-num">{{ toPersianDigits(idx + 1) }}</span>
+              <div>
+                <strong>{{ et.title }}</strong>
+                <p class="muted small" style="margin-top: 4px; line-height: 1.75">{{ et.text }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top: 0">فضیلت ختم و تلاوت قرآن در روایات</h3>
+          <div class="hadith-list">
+            <blockquote v-for="h in KHATM_HADITHS" :key="h.source" class="hadith-box">
+              <p>«{{ h.text }}»</p>
+              <footer>— {{ h.source }}</footer>
+            </blockquote>
+          </div>
+        </div>
+      </div>
+
+      <!-- Khatm-e-Quran Dua (Quran-style Arabic + Persian) -->
+      <div class="card surah-sheet" style="margin-top: 20px">
+        <div class="surah-head">
+          <span class="badge badge-accent">پس از اتمام ختم</span>
+          <h2 class="surah-arabic">دُعَاءُ خَتْمِ الْقُرْآنِ الْكَرِيمِ</h2>
+          <p class="muted">دعای نورانی و مستحب پس از پایان تلاوت کل قرآن مجید</p>
+        </div>
+        <div class="ayah-list">
+          <div v-for="v in KHATM_DUA_VERSES" :key="v.id" class="ayah-row">
+            <div class="ayah-top">
+              <span class="ayah-num">فراز {{ toPersianDigits(v.id) }}</span>
+            </div>
+            <p class="ayah-ar" style="font-size: 23px">{{ v.arabic }}</p>
+            <p class="ayah-fa">{{ v.persian }}</p>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- TAB 4: SALAVAT & TASBIH HAZRAT ZAHRA -->
+    <template v-else>
+      <div class="zikr-grid">
+        <div class="card zikr-card">
+          <span class="badge badge-primary">تسبیحات حضرت فاطمه زهرا (س)</span>
+          <h3>{{ tasbihStage.label }}</h3>
+          <div class="zikr-circle" @click="tapTasbih">
+            <div class="zikr-num">{{ formatNumberFa(tasbihStage.step) }}</div>
+            <div class="muted small">از {{ formatNumberFa(tasbihStage.target) }}</div>
+          </div>
+          <div class="progress-track" style="width: 100%">
+            <div class="progress-fill" :style="{ width: `${Math.min(100, tasbihCount)}%` }" />
+          </div>
+          <div class="zikr-actions">
+            <button type="button" class="btn btn-primary" @click="tapTasbih">ثبت ذکر (+۱)</button>
+            <button type="button" class="btn btn-outline" @click="tasbihCount = 0">
+              <RotateCcw :size="15" /> شروع مجدد
+            </button>
+          </div>
+        </div>
+
+        <div class="card zikr-card">
+          <span class="badge badge-accent">پویش صلوات جمعی پایگاه</span>
+          <h3>اللّهُمَّ صَلِّ عَلی مُحَمَّدٍ وَ آلِ مُحَمَّدٍ</h3>
+          <div class="global-count-box">
+            <div class="muted small">مجموع صلوات‌های ثبت‌شده نمازگزاران</div>
+            <div class="global-num">{{ formatNumberFa(globalSalavat) }}</div>
+            <div class="muted small">سهم این نشست شما: {{ formatNumberFa(personalSalavat) }} صلوات</div>
+          </div>
+          <div class="zikr-actions">
+            <button type="button" class="btn btn-primary" :disabled="sendingSalavat" @click="sendSalavat(1)">
+              <Heart :size="16" /> ارسال ۱ صلوات
+            </button>
+            <button type="button" class="btn btn-accent" :disabled="sendingSalavat" @click="sendSalavat(10)">
+              +۱۰ صلوات
+            </button>
+            <button type="button" class="btn btn-outline" :disabled="sendingSalavat" @click="sendSalavat(100)">
+              +۱۰۰ صلوات
+            </button>
+          </div>
+          <p class="muted small" style="text-align: center; margin-top: 8px">
+            ثواب این صلوات‌ها تقدیم به ساحت مقدس امام زمان (عج) و ارواح طیبه شهدای محله
+          </p>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.spiritual-hero {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 11%, var(--bg-card)), color-mix(in srgb, var(--accent) 8%, var(--bg-card)));
-  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border-color));
-  margin-bottom: 22px;
-}
-.hero-top {
+.hub-tabs {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 14px;
+  gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 16px;
 }
-.spiritual-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 20px;
-}
-.tab-pill {
+.hub-tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -355,59 +753,567 @@ onMounted(async () => {
   font-weight: 700;
   font-size: 0.9rem;
   cursor: pointer;
-  transition: all 0.16s;
+  transition: all 0.16s ease;
 }
-.tab-pill:hover { border-color: var(--primary); color: var(--primary); }
-.tab-pill.active {
-  background: var(--primary);
-  color: #ffffff;
+.hub-tab:hover {
   border-color: var(--primary);
-  box-shadow: var(--shadow-sm);
+  color: var(--primary);
 }
-.quran-layout { display: grid; grid-template-columns: 1.7fr 0.9fr; gap: 22px; align-items: start; }
-@media (max-width: 960px) { .quran-layout { grid-template-columns: 1fr; } }
-.quran-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--border-color); }
-.tool-group { display: flex; align-items: center; gap: 8px; }
-.surah-heading { font-family: "Amiri", "Vazirmatn", serif; text-align: center; color: var(--primary); margin: 18px 0; font-size: 1.85rem; }
-.ayah-list { display: flex; flex-direction: column; gap: 14px; }
-.ayah-item { padding: 14px; border-radius: 14px; background: var(--bg-subtle); }
-.ayah-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-.ayah-arabic { font-family: "Amiri", "Vazirmatn", serif; line-height: 2.25; margin: 8px 0; font-weight: 700; }
-.ayah-fa { margin: 0; color: var(--text-muted); font-size: 0.94rem; line-height: 1.85; }
-.tasbih-card { position: sticky; top: 84px; }
-.dev-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
-.search-wrap { display: flex; align-items: center; gap: 8px; min-width: 260px; flex: 1; max-width: 380px; }
-.dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
-.dev-card { display: flex; flex-direction: column; }
-.dev-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.dev-arabic {
-  font-family: "Amiri", "Vazirmatn", serif;
-  font-size: 1.45rem;
-  line-height: 2.2;
-  padding: 14px;
-  border-radius: 12px;
-  background: var(--bg-subtle);
-  margin: 4px 0 12px;
+.hub-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(13, 110, 99, 0.18);
+}
+
+.tab-banner {
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: linear-gradient(135deg, var(--bg-card), var(--bg-subtle));
+}
+.tab-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tab-banner h2 {
+  margin: 4px 0 0;
+  font-size: 1.25rem;
+}
+
+.controls-bar {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr auto;
+  gap: 14px;
+  align-items: end;
+  margin-bottom: 20px;
+}
+.sahifa-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.controls-bar-inner {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr auto;
+  gap: 14px;
+  align-items: end;
+}
+@media (max-width: 900px) {
+  .controls-bar,
+  .controls-bar-inner {
+    grid-template-columns: 1fr;
+  }
+}
+.control-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.85rem;
   font-weight: 600;
 }
-.dev-fa { margin: 0; line-height: 1.95; color: var(--text-main); }
-.salavat-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 22px; align-items: start; }
-@media (max-width: 900px) { .salavat-grid { grid-template-columns: 1fr; } }
-.salavat-card { text-align: center; }
-.salavat-phrase { font-size: 1.2rem; font-weight: 700; color: var(--primary); margin: 12px 0 18px; }
-.counter-display {
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.search-inline {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search-ico {
+  position: absolute;
+  right: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search-inp {
+  padding-right: 36px;
+}
+
+/* Sahifa 2-column Quran-like layout */
+.sahifa-layout {
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 980px) {
+  .sahifa-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.sahifa-index {
+  position: sticky;
+  top: 112px;
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+}
+.index-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.92rem;
+}
+.index-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding-left: 4px;
+}
+.index-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: right;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.index-item:hover {
+  background: var(--bg-subtle);
+}
+.index-item.active {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+.index-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 0.8rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.index-item.active .index-num {
+  background: var(--primary);
+  color: #fff;
+}
+.index-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.index-text strong {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.index-text small {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* Quran & Sahifa Calligraphic Sheet */
+.surah-sheet {
+  padding: 28px;
+}
+.surah-head {
+  text-align: center;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 22px;
+}
+.dua-badges {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.surah-arabic {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: 2rem;
+  margin: 10px 0 4px;
+  color: var(--primary);
+  line-height: 1.65;
+}
+.dua-title-fa {
+  margin: 2px 0 8px;
+  font-size: 1.08rem;
+  color: var(--text-main);
+}
+.bismillah-line {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: 1.45rem;
+  color: var(--accent);
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-color);
+}
+.ayah-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ayah-row {
+  padding-bottom: 18px;
+  border-bottom: 1px dashed var(--border-color);
+}
+.ayah-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.ayah-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.ayah-num {
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.ayah-audio {
+  height: 32px;
+  max-width: 240px;
+}
+.ayah-ar {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  line-height: 2.35;
+  margin: 0 0 8px;
+  color: var(--text-main);
+}
+.ayah-fa {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--text-muted);
+  line-height: 1.95;
+}
+.dua-nav-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+}
+.extra-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.extra-item {
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--border-color);
+}
+.extra-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.extra-item h4 {
+  margin: 6px 0 8px;
+}
+
+/* Khatm-e-Quran Styles */
+.khatm-top-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+@media (max-width: 860px) {
+  .khatm-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.khatm-progress-card,
+.khatm-planner-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.khatm-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.khatm-big-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.khatm-big-stat strong {
+  font-size: 1.85rem;
+  color: var(--primary);
+}
+.khatm-big-stat small {
+  font-size: 0.95rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.niyyat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.planner-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pace-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.planner-summary {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 14px;
-  background: var(--bg-subtle);
-  margin-bottom: 18px;
+  gap: 10px;
 }
-.counter-num { display: block; font-size: 2rem; color: var(--primary); margin-top: 4px; }
-.counter-sub { display: block; font-size: 1.6rem; color: var(--accent); margin-top: 4px; }
-.salavat-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-.salavat-main-btn { padding: 12px 24px; font-size: 1.05rem; }
-.muted { color: var(--text-muted); }
-.small { font-size: 0.82rem; }
+.plan-stat {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.plan-stat-wide {
+  grid-column: 1 / -1;
+  background: var(--primary-soft);
+}
+.finish-date {
+  color: var(--primary);
+  font-size: 0.98rem;
+}
+
+.juz-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 10px;
+}
+.juz-card {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+.juz-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+.juz-card.done {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+}
+.juz-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+.juz-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.juz-card.done .juz-badge {
+  background: var(--primary);
+  color: #fff;
+}
+.juz-range {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.juz-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.juz-read-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.juz-read-btn:hover {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.khatm-info-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 18px;
+}
+@media (max-width: 860px) {
+  .khatm-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.etiquette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.etiquette-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.et-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 0.8rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.hadith-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.hadith-box {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border-right: 3px solid var(--accent);
+}
+.hadith-box p {
+  margin: 0 0 8px;
+  line-height: 1.85;
+  font-size: 0.94rem;
+}
+.hadith-box footer {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* Zikr / Salavat styles */
+.zikr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+@media (max-width: 820px) {
+  .zikr-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.zikr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 26px;
+  text-align: center;
+}
+.zikr-circle {
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  border: 6px solid var(--primary);
+  background: var(--primary-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.12s;
+}
+.zikr-circle:active {
+  transform: scale(0.95);
+}
+.zikr-num {
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+.global-count-box {
+  width: 100%;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.global-num {
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+.zikr-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-muted);
+}
+.muted {
+  color: var(--text-muted);
+  margin: 0;
+}
+.small {
+  font-size: 0.8rem;
+}
 </style>
