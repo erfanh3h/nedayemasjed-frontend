@@ -61,6 +61,7 @@ body {
   direction: rtl;
   line-height: 1.75;
   font-size: 15px;
+  overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'ss01', 'tnum';
   font-variant-numeric: tabular-nums;
@@ -348,11 +349,36 @@ textarea:focus-visible {
 }
 
 .grid-2 {
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }
 
 .grid-3 {
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+
+@media (max-width: 1024px) {
+  .section {
+    padding-block: 32px;
+  }
+  .card {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    width: min(1220px, 94%);
+  }
+  .section {
+    padding-block: 24px;
+  }
+  .card {
+    padding: 16px;
+    border-radius: 14px;
+  }
+  .section-header {
+    margin-bottom: 18px;
+  }
 }
 
 .section {

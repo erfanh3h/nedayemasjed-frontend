@@ -229,4 +229,16 @@ onMounted(loadPosts)
   font-size: 0.8rem;
   color: var(--text-muted);
 }
+
+@media (max-width: 640px) {
+  .toolbar-right {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .search-box {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+}
 </style>

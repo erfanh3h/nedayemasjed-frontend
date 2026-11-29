@@ -877,6 +877,10 @@ onMounted(async () => {
   .sahifa-layout {
     grid-template-columns: 1fr;
   }
+  .sahifa-index {
+    position: static;
+    max-height: 290px;
+  }
 }
 .sahifa-index {
   position: sticky;
@@ -1145,8 +1149,18 @@ onMounted(async () => {
 
 .juz-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr));
   gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .juz-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .recent-khatm-row {
+    flex-wrap: wrap;
+  }
 }
 .juz-card {
   padding: 12px;

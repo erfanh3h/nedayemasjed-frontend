@@ -677,6 +677,13 @@ onBeforeUnmount(() => {
   min-width: 196px;
 }
 
+@media (max-width: 640px) {
+  .pdp-compact {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
 .pdp-input-wrap {
   position: relative;
   display: flex;

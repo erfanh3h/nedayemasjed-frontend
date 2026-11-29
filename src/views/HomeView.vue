@@ -1094,7 +1094,8 @@ onActivated(() => {
 
 .zikr-info {
   flex: 1;
-  min-width: 240px;
+  min-width: 0;
+  width: 100%;
 }
 
 .zikr-phrase {
@@ -1142,6 +1143,25 @@ onActivated(() => {
 }
 
 @media (max-width: 640px) {
+  .hero-shell {
+    padding: 20px 16px;
+    gap: 20px;
+  }
+  .emblem-img {
+    width: 112px;
+    height: 112px;
+  }
+  .province-picker,
+  .province-select {
+    width: 100%;
+    min-width: 0;
+  }
+  .zikr-actions {
+    width: 100%;
+  }
+  .zikr-actions .btn {
+    flex: 1;
+  }
   .hero-metrics-strip {
     grid-template-columns: 1fr;
   }

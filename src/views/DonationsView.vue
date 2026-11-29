@@ -443,7 +443,13 @@ onMounted(loadData)
 
 <style scoped>
 .donations-layout { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start; }
-@media (max-width: 920px) { .donations-layout { grid-template-columns: 1fr; } }
+@media (max-width: 920px) {
+  .donations-layout { grid-template-columns: 1fr; }
+  .checkout-box { position: static; }
+}
+@media (max-width: 480px) {
+  .preset-grid, .method-tabs { grid-template-columns: 1fr; }
+}
 .campaigns-col { display: flex; flex-direction: column; gap: 16px; }
 .camp-box { cursor: pointer; display: flex; flex-direction: column; gap: 10px; }
 .camp-box.active { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
