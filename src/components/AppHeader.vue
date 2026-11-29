@@ -39,7 +39,7 @@ const logoUrl = computed(() => resolveMediaUrl(appStore.settings?.logo_url))
     <div class="container nav-inner">
       <RouterLink to="/" class="brand">
         <img v-if="logoUrl" :src="logoUrl" :alt="siteName" class="brand-logo" />
-        <div v-else class="brand-badge">ن</div>
+        <img v-else src="/favicon.svg" :alt="siteName" class="brand-logo" />
         <div>
           <div class="brand-title">{{ siteName }}</div>
           <div class="brand-sub">{{ appStore.settings?.contact?.eitaa_id || '@nedayemasjed' }}</div>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="nm-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f766e" />
+      <stop offset="100%" stop-color="#0a4f4a" />
+    </linearGradient>
+    <linearGradient id="nm-gold" x1="20" y1="12" x2="44" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f3d27a" />
+      <stop offset="100%" stop-color="#d4a847" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#nm-bg)" />
+  <rect x="3" y="3" width="58" height="58" rx="13" stroke="url(#nm-gold)" stroke-opacity="0.35" stroke-width="1.5" />
+  <!-- Signal waves representing Neda (Voice) -->
+  <path d="M15 27C15 19.5 22.2 13.5 32 13.5C41.8 13.5 49 19.5 49 27" stroke="url(#nm-gold)" stroke-width="2" stroke-linecap="round" stroke-opacity="0.45" />
+  <path d="M20 27.5C20 22.3 25.2 18 32 18C38.8 18 44 22.3 44 27.5" stroke="url(#nm-gold)" stroke-width="2" stroke-linecap="round" stroke-opacity="0.7" />
+  <!-- Crescent above dome -->
+  <path d="M33.8 8.2C32.1 8.5 30.8 10 30.8 11.8C30.8 13.8 32.4 15.4 34.4 15.4C35.2 15.4 35.9 15.1 36.5 14.7C35.6 15.7 34.3 16.3 32.9 16.3C30.4 16.3 28.4 14.3 28.4 11.8C28.4 9.5 30.2 7.6 32.4 7.4C32.9 7.4 33.4 7.7 33.8 8.2Z" fill="url(#nm-gold)" />
+  <!-- Mosque Dome & Mihrab Arch -->
+  <path d="M32 21C25.5 24.5 22 29.5 22 35V49H42V35C42 29.5 38.5 24.5 32 21Z" fill="url(#nm-gold)" />
+  <!-- Inner Arch Door -->
+  <path d="M32 33C29.4 34.8 28 37.3 28 40.2V49H36V40.2C36 37.3 34.6 34.8 32 33Z" fill="#0a4f4a" />
+  <!-- Side Minarets -->
+  <rect x="15" y="34" width="4" height="15" rx="1.5" fill="url(#nm-gold)" fill-opacity="0.9" />
+  <path d="M17 30L19 34H15L17 30Z" fill="url(#nm-gold)" />
+  <rect x="45" y="34" width="4" height="15" rx="1.5" fill="url(#nm-gold)" fill-opacity="0.9" />
+  <path d="M47 30L49 34H45L47 30Z" fill="url(#nm-gold)" />
+  <!-- Base line -->
+  <rect x="12" y="49" width="40" height="3" rx="1.5" fill="url(#nm-gold)" />
+</svg>
