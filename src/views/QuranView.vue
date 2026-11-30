@@ -1,45 +1,55 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   BookCheck,
   BookHeart,
   BookOpen,
+  Briefcase,
   Check,
   ChevronLeft,
   ChevronRight,
+  Compass,
+  Copy,
   Eye,
   EyeOff,
   Heart,
-  RotateCcw,
-  Search,
-  Briefcase,
-  Compass,
   HeartHandshake,
+  ImageDown,
+  Link2,
+  RotateCcw,
   Scale,
+  Search,
+  Send,
+  Share2,
   Sparkles,
 } from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
 import {
+  buildEstekharehShareText,
   ESTEKHAREH_DUA,
-  ESTEKHAREH_PAGES,
   ESTEKHAREH_STEPS,
-  getEstekharehByPage,
-  pickRandomEstekhareh,
+  ESTEKHAREH_TOTAL_PAGES,
+  getEstekharehByPageAsync,
+  pickRandomEstekharehAsync,
   type EstekharehEntry,
   type EstekharehLevel,
 } from '../data/estekhareh'
 import { KHATM_DUA_VERSES, KHATM_ETIQUETTE, KHATM_HADITHS, QURAN_JUZ_LIST } from '../data/khatmQuran'
-import { SAHIFA_CATEGORIES, SAHIFA_DUAS } from '../data/sahifaSajjadiya'
+import type { SahifaDua } from '../data/sahifaSajjadiya'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type { DevotionalTextItem, KhatmSummary, QuranSurahDetail, QuranSurahMeta } from '../types'
+import { renderEstekharehCardBlob } from '../utils/estekharehCard'
 import { formatJalaliDate, formatNumberFa } from '../utils/format'
-import { toPersianDigits, formatJalaliRtlDate } from '../utils/jalali'
+import { toPersianDigits } from '../utils/jalali'
 
 defineOptions({ name: 'QuranView' })
 
 type HubTab = 'quran' | 'estekhareh' | 'sahifa' | 'khatm' | 'salavat'
 
+const route = useRoute()
+const router = useRouter()
 const activeTab = ref<HubTab>('quran')
 
 // Quran state
@@ -50,7 +60,10 @@ const surahDetail = ref<QuranSurahDetail | null>(null)
 const loadingQuran = ref(true)
 const fontSize = ref(24)
 
-// Sahifa Sajjadiya reader state (all 54 Duas — Quran-like reader)
+// Sahifa Sajjadiya reader state (lazy-loaded 54 Duas — Quran-like reader)
+const sahifaDuas = ref<SahifaDua[]>([])
+const sahifaCategories = ref<string[]>(['همه دعاها'])
+const loadingSahifa = ref(false)
 const sahifaCategory = ref<string>('همه دعاها')
 const sahifaSearch = ref('')
 const selectedDuaNumber = ref(1)
@@ -58,9 +71,27 @@ const sahifaFontSize = ref(23)
 const showSahifaTranslation = ref(true)
 const extraSahifaItems = ref<DevotionalTextItem[]>([])
 
+async function ensureSahifaLoaded() {
+  if (sahifaDuas.value.length || loadingSahifa.value) return
+  loadingSahifa.value = true
+  try {
+    const mod = await import('../data/sahifaSajjadiya')
+    sahifaDuas.value = mod.SAHIFA_DUAS
+    sahifaCategories.value = [...mod.SAHIFA_CATEGORIES]
+  } finally {
+    loadingSahifa.value = false
+  }
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'sahifa') {
+    ensureSahifaLoaded()
+  }
+})
+
 const filteredSahifaDuas = computed(() => {
   const q = sahifaSearch.value.trim().toLowerCase()
-  return SAHIFA_DUAS.filter((dua) => {
+  return sahifaDuas.value.filter((dua) => {
     const matchCat = sahifaCategory.value === 'همه دعاها' || dua.category === sahifaCategory.value
     if (!matchCat) return false
     if (!q) return true
@@ -75,16 +106,16 @@ const filteredSahifaDuas = computed(() => {
   })
 })
 
-const selectedDua = computed(() => {
+const selectedDua = computed<SahifaDua | undefined>(() => {
   return (
     filteredSahifaDuas.value.find((d) => d.number === selectedDuaNumber.value) ||
-    SAHIFA_DUAS.find((d) => d.number === selectedDuaNumber.value) ||
-    SAHIFA_DUAS[0]
+    sahifaDuas.value.find((d) => d.number === selectedDuaNumber.value) ||
+    sahifaDuas.value[0]
   )
 })
 
 const currentDuaIndex = computed(() =>
-  filteredSahifaDuas.value.findIndex((d) => d.number === selectedDua.value.number),
+  selectedDua.value ? filteredSahifaDuas.value.findIndex((d) => d.number === selectedDua.value!.number) : -1,
 )
 
 watch(filteredSahifaDuas, (list) => {
@@ -170,65 +201,42 @@ async function jumpToJuzRecitation(startSurah: number) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-// Estekhareh with Quran (complete 302 odd pages — Aviny standard)
-const ESTEKHAREH_HISTORY_KEY = 'nedayemasjed_estekhareh_history_v1'
-interface EstekharehRecord {
-  page: number
-  surah: string
-  ayah: number
-  result: string
-  level: EstekharehLevel
-  niyyat: string
-  dateLabel: string
-}
+// Estekhareh with Quran (complete 302 odd pages — lazy-loaded & shareable, no personal history stored)
 const estekharehNiyyat = ref('')
 const estekharehResult = ref<EstekharehEntry | null>(null)
 const estekharehOpening = ref(false)
 const estekharehLookupPage = ref('')
-const estekharehHistory = ref<EstekharehRecord[]>([])
+const generatingCard = ref(false)
+const copiedKind = ref<'' | 'text' | 'link'>('')
+const supportsNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
-function loadEstekharehHistory() {
-  try {
-    const raw = localStorage.getItem(ESTEKHAREH_HISTORY_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed)) estekharehHistory.value = parsed.slice(0, 6)
-    }
-  } catch {
-    // ignore
-  }
+function syncEstekharehUrl(page: number) {
+  router.replace({ query: { ...route.query, tab: 'estekhareh', page: String(page) } }).catch(() => {})
 }
 
-function saveEstekharehRecord(entry: EstekharehEntry, niyyat: string) {
-  const rec: EstekharehRecord = {
-    page: entry.page,
-    surah: entry.surah,
-    ayah: entry.ayah,
-    result: entry.result,
-    level: entry.level,
-    niyyat: niyyat.trim(),
-    dateLabel: formatJalaliRtlDate(new Date(), { withWeekday: false, useIranTz: true }),
-  }
-  estekharehHistory.value = [rec, ...estekharehHistory.value].slice(0, 6)
-  try {
-    localStorage.setItem(ESTEKHAREH_HISTORY_KEY, JSON.stringify(estekharehHistory.value))
-  } catch {
-    // ignore
-  }
+function getEstekharehShareUrl(entry: EstekharehEntry): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  return `${origin}/quran?tab=estekhareh&page=${entry.page}`
 }
 
-function performEstekhareh() {
+async function performEstekhareh() {
   if (estekharehOpening.value) return
   estekharehOpening.value = true
-  window.setTimeout(() => {
-    const chosen = pickRandomEstekhareh()
+  try {
+    const [chosen] = await Promise.all([
+      pickRandomEstekharehAsync(),
+      new Promise((resolve) => window.setTimeout(resolve, 360)),
+    ])
     estekharehResult.value = chosen
-    saveEstekharehRecord(chosen, estekharehNiyyat.value)
+    syncEstekharehUrl(chosen.page)
+  } catch {
+    appStore.toast('خطا در بارگذاری اطلاعات استخاره. لطفاً دوباره تلاش کنید.', 'error')
+  } finally {
     estekharehOpening.value = false
-  }, 420)
+  }
 }
 
-function lookupEstekharehByPage() {
+async function lookupEstekharehByPage() {
   const rawStr = String(estekharehLookupPage.value ?? '')
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
@@ -237,17 +245,107 @@ function lookupEstekharehByPage() {
     appStore.toast('لطفاً شماره صفحه معتبر بین ۱ تا ۶۰۳ وارد کنید.', 'error')
     return
   }
-  const found = getEstekharehByPage(num)
+  const found = await getEstekharehByPageAsync(num)
   if (!found) {
     appStore.toast('صفحه مورد نظر یافت نشد.', 'error')
     return
   }
   estekharehResult.value = found
+  syncEstekharehUrl(found.page)
 }
 
-function openHistoryEstekhareh(page: number) {
-  const found = getEstekharehByPage(page)
-  if (found) estekharehResult.value = found
+async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  }
+}
+
+async function copyEstekharehText() {
+  if (!estekharehResult.value) return
+  const text = buildEstekharehShareText(
+    estekharehResult.value,
+    estekharehNiyyat.value,
+    getEstekharehShareUrl(estekharehResult.value),
+  )
+  const ok = await copyToClipboard(text)
+  if (ok) {
+    copiedKind.value = 'text'
+    appStore.toast('متن کامل نتیجه استخاره کپی شد.', 'success')
+    window.setTimeout(() => {
+      if (copiedKind.value === 'text') copiedKind.value = ''
+    }, 2200)
+  }
+}
+
+async function copyEstekharehLink() {
+  if (!estekharehResult.value) return
+  const url = getEstekharehShareUrl(estekharehResult.value)
+  const ok = await copyToClipboard(url)
+  if (ok) {
+    copiedKind.value = 'link'
+    appStore.toast('لینک مستقیم نتیجه استخاره کپی شد.', 'success')
+    window.setTimeout(() => {
+      if (copiedKind.value === 'link') copiedKind.value = ''
+    }, 2200)
+  }
+}
+
+function shareEstekharehEitaa() {
+  if (!estekharehResult.value) return
+  const entry = estekharehResult.value
+  const url = getEstekharehShareUrl(entry)
+  const text = buildEstekharehShareText(entry, estekharehNiyyat.value, url)
+  const eitaaUrl = `https://eitaa.com/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`
+  window.open(eitaaUrl, '_blank', 'noopener,noreferrer')
+}
+
+async function downloadEstekharehCard() {
+  if (!estekharehResult.value || generatingCard.value) return
+  generatingCard.value = true
+  try {
+    const entry = estekharehResult.value
+    const blob = await renderEstekharehCardBlob(entry, estekharehNiyyat.value)
+    const objUrl = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = objUrl
+    a.download = `estekhareh-page-${entry.page}.png`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    window.setTimeout(() => URL.revokeObjectURL(objUrl), 2000)
+    appStore.toast('کارت تصویری استخاره آماده و ذخیره شد.', 'success')
+  } catch {
+    appStore.toast('خطا در ساخت تصویر کارت استخاره.', 'error')
+  } finally {
+    generatingCard.value = false
+  }
+}
+
+async function nativeShareEstekhareh() {
+  if (!estekharehResult.value || !supportsNativeShare) return
+  const entry = estekharehResult.value
+  const url = getEstekharehShareUrl(entry)
+  const text = buildEstekharehShareText(entry, estekharehNiyyat.value, url)
+  try {
+    await navigator.share({
+      title: `استخاره با قرآن — ${entry.result} (سوره ${entry.surah})`,
+      text,
+      url,
+    })
+  } catch {
+    // user cancelled share dialog
+  }
 }
 
 function verdictToneClass(level: EstekharehLevel): string {
@@ -363,7 +461,31 @@ async function loadExtraSahifa() {
 }
 
 onMounted(async () => {
-  loadEstekharehHistory()
+  // Remove any legacy browser-stored Estekhareh history
+  try {
+    localStorage.removeItem('nedayemasjed_estekhareh_history_v1')
+    localStorage.removeItem('ndy_estekhareh_history_v1')
+  } catch {
+    // ignore
+  }
+
+  // Deep-link support: /quran?tab=estekhareh&page=297
+  const qTab = String(route.query.tab || '').toLowerCase()
+  const validTabs: HubTab[] = ['quran', 'sahifa', 'estekhareh', 'khatm', 'salavat']
+  if (validTabs.includes(qTab as HubTab)) {
+    activeTab.value = qTab as HubTab
+  }
+  const qPage = Number(route.query.page || 0)
+  if (qPage >= 1 && qPage <= 604) {
+    activeTab.value = 'estekhareh'
+    getEstekharehByPageAsync(qPage).then((found) => {
+      if (found) estekharehResult.value = found
+    })
+  }
+  if (activeTab.value === 'sahifa') {
+    ensureSahifaLoaded()
+  }
+
   const [surahRes, zikrRes] = await Promise.all([
     PublicApi.getQuranSurahs().catch(() => ({ items: [] })),
     PublicApi.getZikr().catch(() => ({ count: 0, goal: 124000, completed_cycles: 0, total_all_time: 0 })),
@@ -394,13 +516,13 @@ onMounted(async () => {
         <BookOpen :size="17" />
         <span>قرآن کریم</span>
       </button>
-      <button type="button" class="hub-tab" :class="{ active: activeTab === 'estekhareh' }" @click="activeTab = 'estekhareh'">
-        <Compass :size="17" />
-        <span>استخاره با قرآن</span>
-      </button>
       <button type="button" class="hub-tab" :class="{ active: activeTab === 'sahifa' }" @click="activeTab = 'sahifa'">
         <BookHeart :size="17" />
         <span>صحیفه سجادیه (۵۴ دعا)</span>
+      </button>
+      <button type="button" class="hub-tab" :class="{ active: activeTab === 'estekhareh' }" @click="activeTab = 'estekhareh'">
+        <Compass :size="17" />
+        <span>استخاره با قرآن</span>
       </button>
       <button type="button" class="hub-tab" :class="{ active: activeTab === 'khatm' }" @click="activeTab = 'khatm'">
         <BookCheck :size="17" />
@@ -417,7 +539,7 @@ onMounted(async () => {
       <div class="tab-banner-head">
         <span class="badge badge-accent">{{ tabMeta.badge }}</span>
         <span v-if="activeTab === 'estekhareh'" class="muted small tabular">
-          بانک کامل {{ toPersianDigits(ESTEKHAREH_PAGES.length) }} صفحه فرد قرآن (۱ تا ۶۰۳)
+          بانک کامل {{ toPersianDigits(ESTEKHAREH_TOTAL_PAGES) }} صفحه فرد قرآن (۱ تا ۶۰۳)
         </span>
         <span v-else-if="activeTab === 'sahifa'" class="muted small">
           {{ toPersianDigits(filteredSahifaDuas.length) }} از ۵۴ دعا
@@ -613,35 +735,49 @@ onMounted(async () => {
             <p>{{ estekharehResult.business }}</p>
           </div>
         </div>
-      </article>
 
-      <!-- Recent Personal Estekhareh History -->
-      <div v-if="estekharehHistory.length" class="card" style="margin-top: 18px">
-        <div class="khatm-card-head" style="margin-bottom: 12px">
-          <div>
-            <h3 style="margin: 0">استخاره‌های اخیر شما</h3>
-            <p class="muted small">صرفاً روی مرورگر شخصی شما ذخیره می‌شود</p>
+        <!-- Dedicated Shareable Result Bar -->
+        <div class="estekhareh-share-bar">
+          <div class="estekhareh-share-lead">
+            <Share2 :size="16" />
+            <span>اشتراک‌گذاری نتیجه این استخاره:</span>
+          </div>
+          <div class="estekhareh-share-actions">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              :disabled="generatingCard"
+              @click="downloadEstekharehCard"
+            >
+              <ImageDown :size="15" />
+              <span>{{ generatingCard ? 'در حال ساخت تصویر...' : 'دانلود کارت تصویری' }}</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" @click="copyEstekharehText">
+              <Check v-if="copiedKind === 'text'" :size="15" />
+              <Copy v-else :size="15" />
+              <span>{{ copiedKind === 'text' ? 'متن کپی شد' : 'کپی متن کامل' }}</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" @click="copyEstekharehLink">
+              <Check v-if="copiedKind === 'link'" :size="15" />
+              <Link2 v-else :size="15" />
+              <span>{{ copiedKind === 'link' ? 'لینک کپی شد' : 'کپی لینک مستقیم' }}</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm eitaa-btn" @click="shareEstekharehEitaa">
+              <Send :size="14" />
+              <span>ارسال در ایتا</span>
+            </button>
+            <button
+              v-if="supportsNativeShare"
+              type="button"
+              class="btn btn-outline btn-sm"
+              @click="nativeShareEstekhareh"
+            >
+              <Share2 :size="14" />
+              <span>اشتراک سریع</span>
+            </button>
           </div>
         </div>
-        <div class="history-grid">
-          <button
-            v-for="(h, idx) in estekharehHistory"
-            :key="`${h.page}-${idx}`"
-            type="button"
-            class="history-item"
-            @click="openHistoryEstekhareh(h.page)"
-          >
-            <div class="history-top">
-              <strong>سوره {{ h.surah }} — آیه {{ toPersianDigits(h.ayah) }}</strong>
-              <span class="verdict-mini" :class="verdictToneClass(h.level)">{{ h.result }}</span>
-            </div>
-            <div class="muted small tabular">
-              صفحه {{ toPersianDigits(h.page) }} • {{ h.dateLabel }}
-              <template v-if="h.niyyat"> • {{ h.niyyat }}</template>
-            </div>
-          </button>
-        </div>
-      </div>
+      </article>
     </template>
 
     <!-- TAB 2: SAHIFA SAJJADIYA — COMPLETE 54 DUAS QURAN-LIKE READER -->
@@ -649,7 +785,7 @@ onMounted(async () => {
       <div class="card sahifa-controls">
         <div class="filter-pills">
           <button
-            v-for="cat in SAHIFA_CATEGORIES"
+            v-for="cat in sahifaCategories"
             :key="cat"
             type="button"
             class="pill-btn"
@@ -665,7 +801,7 @@ onMounted(async () => {
             <label>انتخاب از ۵۴ دعای صحیفه</label>
             <select
               class="select"
-              :value="selectedDua.number"
+              :value="selectedDua?.number"
               @change="selectedDuaNumber = Number(($event.target as HTMLSelectElement).value)"
             >
               <option v-for="dua in filteredSahifaDuas" :key="dua.number" :value="dua.number">
@@ -707,7 +843,8 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-if="filteredSahifaDuas.length === 0" class="card empty-state">
+      <div v-if="loadingSahifa" class="card empty-state">در حال بارگذاری ۵۴ دعای صحیفه سجادیه...</div>
+      <div v-else-if="filteredSahifaDuas.length === 0 || !selectedDua" class="card empty-state">
         دعایی با این جستجو یا دسته‌بندی یافت نشد.
       </div>
 
@@ -1886,5 +2023,44 @@ onMounted(async () => {
   border-radius: 7px;
   font-size: 0.74rem;
   font-weight: 700;
+}
+
+.estekhareh-share-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bg-soft, rgba(15, 118, 110, 0.05));
+  border: 1px solid var(--border);
+}
+
+.estekhareh-share-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.estekhareh-share-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.eitaa-btn {
+  border-color: rgba(234, 88, 12, 0.35);
+  color: #c2410c;
+}
+
+.eitaa-btn:hover {
+  border-color: #ea580c;
+  background: rgba(234, 88, 12, 0.08);
 }
 </style>
