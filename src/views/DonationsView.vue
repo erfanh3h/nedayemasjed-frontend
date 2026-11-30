@@ -7,6 +7,7 @@ import {
   Copy,
   CreditCard,
   HeartHandshake,
+  Infinity as InfinityIcon,
   Lock,
   ShieldCheck,
   Upload,
@@ -46,8 +47,10 @@ const cardResult = ref<{
   message: string
 } | null>(null)
 
+const dynamicCharityCategories = ref<string[]>([])
+
 const categoryOptions = computed(() => {
-  const set = new Set<string>()
+  const set = new Set<string>(dynamicCharityCategories.value)
   campaigns.value.forEach((c) => {
     if (c.category) set.add(c.category)
   })
@@ -84,15 +87,20 @@ const formattedCard = computed(() => {
 })
 const directGatewayReady = computed(() => Boolean(appStore.settings?.features?.enable_direct_gateway))
 
+function isCampaignUnlimited(c: CampaignItem): boolean {
+  return Boolean(c.is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0)
+}
+
 function campaignRemaining(c: CampaignItem): number | null {
+  if (isCampaignUnlimited(c)) return null
   if (typeof c.remaining_amount_toman === 'number') return Math.max(0, c.remaining_amount_toman)
   if (c.remaining_amount_toman === null) return null
-  if (!c.goal_amount_toman || c.goal_amount_toman <= 0) return null
   const reserved = c.reserved_amount_toman || 0
   return Math.max(0, c.goal_amount_toman - (c.collected_amount_toman || 0) - reserved)
 }
 
 function isCampaignFilled(c: CampaignItem): boolean {
+  if (isCampaignUnlimited(c)) return false
   if (c.is_completed) return true
   const rem = campaignRemaining(c)
   return rem !== null && rem <= 0
@@ -161,7 +169,12 @@ function selectPaymentMethod(method: 'card_transfer' | 'gateway') {
 }
 
 async function loadData() {
-  const [cRes, rRes] = await Promise.all([PublicApi.getCampaigns(), PublicApi.getRecentDonations()])
+  const [cRes, rRes, catRes] = await Promise.all([
+    PublicApi.getCampaigns(),
+    PublicApi.getRecentDonations(),
+    PublicApi.getCategories('charity').catch(() => ({ items: [] })),
+  ])
+  dynamicCharityCategories.value = (catRes.items || []).map((c) => c.label).filter(Boolean)
   campaigns.value = cRes.items
   recentDonations.value = rRes.items
   const slugQuery = String(route.query.campaign || '')
@@ -330,24 +343,36 @@ onMounted(loadData)
               <span class="meta-sep" aria-hidden="true">·</span>
               <span class="meta-success">{{ camp.allow_guest ? 'عمومی' : 'ویژه اعضا' }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="meta-accent tabular">{{ toPersianDigits(isCampaignFilled(camp) ? 100 : pct(camp.collected_amount_toman, camp.goal_amount_toman)) }}٪</span>
+              <span v-if="isCampaignUnlimited(camp)" class="unlimited-meta-tag">
+                <InfinityIcon :size="13" />
+                بدون سقف
+              </span>
+              <span v-else class="meta-accent tabular">{{ toPersianDigits(isCampaignFilled(camp) ? 100 : pct(camp.collected_amount_toman, camp.goal_amount_toman)) }}٪</span>
             </div>
             <span v-if="isCampaignFilled(camp)" class="filled-tag"><CheckCircle2 :size="13" /> تکمیل شد</span>
             <span v-else-if="selectedCampaign?.id === camp.id" class="selected-tag"><Check :size="13" /> انتخاب‌شده</span>
           </div>
           <h3>{{ camp.title }}</h3>
           <p class="muted">{{ camp.description }}</p>
-          <div class="progress-track">
-            <div class="progress-fill" :style="{ width: `${pct(camp.collected_amount_toman, camp.goal_amount_toman)}%` }" />
-          </div>
-          <div class="progress-nums">
-            <span>جمع‌آوری‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
-            <span v-if="camp.goal_amount_toman > 0">هدف: {{ formatToman(camp.goal_amount_toman) }}</span>
-          </div>
-          <div v-if="campaignRemaining(camp) !== null" class="remaining-line tabular">
-            <span v-if="isCampaignFilled(camp)" class="remaining-done">سقف این پویش به‌طور کامل تکمیل شده است</span>
-            <span v-else>باقیمانده تا تکمیل سقف: <strong>{{ formatToman(campaignRemaining(camp) || 0) }}</strong></span>
-          </div>
+          <template v-if="isCampaignUnlimited(camp)">
+            <div class="unlimited-box tabular">
+              <span>مشارکت ثبت‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
+              <span class="muted small">نذر و هدیه آزاد — بدون محدودیت سقف</span>
+            </div>
+          </template>
+          <template v-else>
+            <div class="progress-track">
+              <div class="progress-fill" :style="{ width: `${pct(camp.collected_amount_toman, camp.goal_amount_toman)}%` }" />
+            </div>
+            <div class="progress-nums">
+              <span>جمع‌آوری‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
+              <span v-if="camp.goal_amount_toman > 0">هدف: {{ formatToman(camp.goal_amount_toman) }}</span>
+            </div>
+            <div v-if="campaignRemaining(camp) !== null" class="remaining-line tabular">
+              <span v-if="isCampaignFilled(camp)" class="remaining-done">سقف این پویش به‌طور کامل تکمیل شده است</span>
+              <span v-else>باقیمانده تا تکمیل سقف: <strong>{{ formatToman(campaignRemaining(camp) || 0) }}</strong></span>
+            </div>
+          </template>
         </div>
 
         <PaginationBar
@@ -423,7 +448,10 @@ onMounted(loadData)
         <form v-else-if="selectedCampaign" class="pay-form" @submit.prevent="handleDonate">
           <div class="selected-banner">
             <div>پویش انتخاب‌شده: <strong>{{ selectedCampaign.title }}</strong></div>
-            <div v-if="selectedRemaining !== null" class="cap-hint tabular">
+            <div v-if="isCampaignUnlimited(selectedCampaign)" class="cap-hint">
+              نذر و هدیه آزاد — بدون محدودیت سقف مبلغ (امکان واریز هر مبلغ دلخواه)
+            </div>
+            <div v-else-if="selectedRemaining !== null" class="cap-hint tabular">
               حداکثر مبلغ قابل واریز تا تکمیل سقف: <strong>{{ formatToman(selectedRemaining) }}</strong>
             </div>
           </div>
@@ -672,4 +700,23 @@ onMounted(loadData)
 .contrib-title { display: block; font-size: 0.92rem; color: var(--text-main); }
 .muted { color: var(--text-muted); margin: 0; }
 .small { font-size: 0.8rem; }
+
+.unlimited-meta-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.unlimited-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  border: 1px dashed var(--primary);
+  font-size: 0.86rem;
+}
 </style>

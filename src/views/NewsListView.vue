@@ -1,35 +1,20 @@
 <script setup lang="ts">
-import { onMounted, ref, watch, computed } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Newspaper, Paperclip, Search, X } from 'lucide-vue-next'
+import { Newspaper, Paperclip, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-vue-next'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { PublicApi } from '../services/api'
-import type { PostItem } from '../types'
+import type { CategoryItem, PostItem } from '../types'
 import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
 
 defineOptions({ name: 'NewsListView' })
 
-const posts = ref<PostItem[]>([])
-const currentPage = ref(1)
-const PAGE_SIZE = 9
-const paginatedPosts = computed(() => {
-  const start = (currentPage.value - 1) * PAGE_SIZE
-  return posts.value.slice(start, start + PAGE_SIZE)
-})
-watch(posts, () => { currentPage.value = 1 })
-const loading = ref(true)
-const search = ref('')
-const category = ref('')
-const fromDate = ref('')
-const toDate = ref('')
-
-const categories = [
-  { key: '', label: 'همه مطالب' },
+const DEFAULT_CATEGORIES: Array<{ key: string; label: string }> = [
   { key: 'news', label: 'اخبار' },
   { key: 'announcement', label: 'اطلاعیه' },
-  { key: 'cultural', label: 'فرهنگی' },
   { key: 'speech', label: 'سخنرانی' },
+  { key: 'cultural', label: 'فرهنگی' },
   { key: 'eitaa', label: 'بازنشر ایتا' },
   { key: 'quran', label: 'قرآنی و معارف' },
   { key: 'youth', label: 'نوجوانان' },
@@ -37,6 +22,43 @@ const categories = [
   { key: 'charity', label: 'خیریه و مواسات' },
   { key: 'report', label: 'گزارش تصویری' },
 ]
+
+const posts = ref<PostItem[]>([])
+const dynamicCategories = ref<CategoryItem[]>([])
+const loading = ref(true)
+const category = ref('')
+const search = ref('')
+const fromDate = ref('')
+const toDate = ref('')
+const currentPage = ref(1)
+const PAGE_SIZE = 9
+
+const categories = computed(() => {
+  const map = new Map<string, string>()
+  const list = dynamicCategories.value.length
+    ? dynamicCategories.value.map((c) => ({ key: c.key, label: c.label }))
+    : DEFAULT_CATEGORIES
+  for (const item of list) {
+    if (item.key) map.set(item.key, item.label)
+  }
+  return [{ key: '', label: 'همه اخبار' }, ...Array.from(map.entries()).map(([key, label]) => ({ key, label }))]
+})
+
+const hasActiveFilters = computed(() => Boolean(category.value || search.value.trim() || fromDate.value || toDate.value))
+
+function resolveCategoryLabel(cat: string): string {
+  const found = dynamicCategories.value.find((c) => c.key === cat || c.label === cat)
+  return found ? found.label : postCategoryLabel(cat)
+}
+
+const paginatedPosts = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return posts.value.slice(start, start + PAGE_SIZE)
+})
+
+watch(posts, () => {
+  currentPage.value = 1
+})
 
 function postThumbUrl(post: PostItem): string {
   if (post.cover_image_url) return resolveMediaUrl(post.cover_image_url)
@@ -59,13 +81,33 @@ async function loadPosts() {
   }
 }
 
+async function loadCategories() {
+  try {
+    const res = await PublicApi.getCategories('news')
+    dynamicCategories.value = res.items || []
+  } catch {
+    // fallback to defaults
+  }
+}
+
 function clearSearch() {
   search.value = ''
   loadPosts()
 }
 
+function resetAllFilters() {
+  category.value = ''
+  search.value = ''
+  fromDate.value = ''
+  toDate.value = ''
+  loadPosts()
+}
+
 watch(category, loadPosts)
-onMounted(loadPosts)
+onMounted(() => {
+  loadCategories()
+  loadPosts()
+})
 </script>
 
 <template>
@@ -77,41 +119,68 @@ onMounted(loadPosts)
       </div>
     </div>
 
-    <div class="card toolbar-card">
-      <div class="filter-pills">
-        <button
-          v-for="cat in categories"
-          :key="cat.key"
-          type="button"
-          class="pill-btn"
-          :class="{ active: category === cat.key }"
-          @click="category = cat.key"
-        >
-          {{ cat.label }}
-        </button>
-      </div>
-      <div class="toolbar-right">
-        <PersianDatePicker
-          v-model:from-value="fromDate"
-          v-model:to-value="toDate"
-          range
-          mode="iso"
-          compact
-          placeholder="بازه تاریخ..."
-          @range-change="loadPosts"
-        />
-        <div class="search-box">
+    <div class="card filter-header-card">
+      <div class="filter-top-row">
+        <div class="filter-search-wrap">
+          <Search :size="16" class="filter-search-ico" />
           <input
             v-model="search"
-            class="input"
+            class="filter-search-input"
             placeholder="جستجو در عنوان یا خلاصه خبر..."
             @keyup.enter="loadPosts"
           />
-          <button v-if="search" type="button" class="btn btn-outline btn-sm" title="پاک کردن" aria-label="پاک کردن جستجو" @click="clearSearch">
-            <X :size="15" />
+          <button
+            v-if="search"
+            type="button"
+            class="filter-clear-btn"
+            title="پاک کردن جستجو"
+            aria-label="پاک کردن جستجو"
+            @click="clearSearch"
+          >
+            <X :size="14" />
           </button>
-          <button type="button" class="btn btn-primary btn-sm" @click="loadPosts">
-            <Search :size="15" /> جستجو
+          <button type="button" class="btn btn-primary btn-sm filter-search-submit" @click="loadPosts">
+            جستجو
+          </button>
+        </div>
+
+        <div class="filter-controls-group">
+          <PersianDatePicker
+            v-model:from-value="fromDate"
+            v-model:to-value="toDate"
+            range
+            mode="iso"
+            compact
+            placeholder="بازه تاریخ انتشار..."
+            @range-change="loadPosts"
+          />
+          <div class="filter-meta-actions">
+            <span v-if="!loading" class="filter-count tabular">{{ formatNumberFa(posts.length) }} مطلب</span>
+            <button v-if="hasActiveFilters" type="button" class="btn btn-ghost btn-sm" @click="resetAllFilters">
+              <RotateCcw :size="14" />
+              <span>حذف فیلترها</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-divider" />
+
+      <div class="filter-cat-row">
+        <span class="filter-row-label">
+          <SlidersHorizontal :size="14" />
+          دسته‌بندی:
+        </span>
+        <div class="filter-chips-strip">
+          <button
+            v-for="cat in categories"
+            :key="cat.key"
+            type="button"
+            class="filter-chip"
+            :class="{ active: category === cat.key }"
+            @click="category = cat.key"
+          >
+            {{ cat.label }}
           </button>
         </div>
       </div>
@@ -132,10 +201,10 @@ onMounted(loadPosts)
         <img v-if="postThumbUrl(post)" :src="postThumbUrl(post)" :alt="post.title" class="thumb" />
         <div v-else class="thumb-placeholder">
           <Newspaper :size="22" />
-          <span>{{ postCategoryLabel(post.category) }}</span>
+          <span>{{ resolveCategoryLabel(post.category) }}</span>
         </div>
         <div class="meta-inline">
-          <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
+          <span class="meta-cat">{{ resolveCategoryLabel(post.category) }}</span>
           <template v-if="post.attachments?.length">
             <span class="meta-sep" aria-hidden="true">·</span>
             <span class="meta-att tabular"><Paperclip :size="12" /> {{ formatNumberFa(post.attachments.length) }} فایل</span>
@@ -152,6 +221,7 @@ onMounted(loadPosts)
         </div>
       </RouterLink>
     </div>
+
     <PaginationBar
       v-if="!loading && posts.length > 0"
       v-model:page="currentPage"
@@ -163,30 +233,152 @@ onMounted(loadPosts)
 </template>
 
 <style scoped>
-.toolbar-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
+.filter-header-card {
   padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.toolbar-right {
+.filter-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filter-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 280px;
+  min-width: 240px;
+  max-width: 440px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 4px 10px 4px 5px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.filter-search-wrap:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.filter-search-ico {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.filter-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 6px 4px;
+  outline: none;
+}
+
+.filter-clear-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.filter-clear-btn:hover {
+  color: var(--text-main);
+  background: var(--bg-subtle);
+}
+
+.filter-search-submit {
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+
+.filter-controls-group {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  flex: 1;
-  justify-content: flex-end;
 }
 
-.search-box {
+.filter-meta-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.filter-count {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 5px 10px;
+  border-radius: 8px;
+}
+
+.filter-divider {
+  height: 1px;
+  background: var(--border-color);
+}
+
+.filter-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.filter-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.filter-chips-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
   flex: 1;
-  min-width: 220px;
-  max-width: 360px;
+}
+
+.filter-chip {
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  color: var(--text-muted);
+  border-radius: 9px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.filter-chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
 }
 
 .post-item {
@@ -246,14 +438,16 @@ onMounted(loadPosts)
 }
 
 @media (max-width: 640px) {
-  .toolbar-right {
-    width: 100%;
-    justify-content: stretch;
+  .filter-header-card {
+    padding: 14px;
   }
-  .search-box {
-    min-width: 0;
+  .filter-search-wrap {
     max-width: none;
     width: 100%;
+  }
+  .filter-controls-group {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 </style>

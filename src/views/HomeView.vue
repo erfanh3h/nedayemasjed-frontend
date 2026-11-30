@@ -3,33 +3,32 @@ import { computed, onActivated, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   ArrowLeft,
-  BookOpen,
   Calendar,
   Clock,
   HeartHandshake,
+  Infinity as InfinityIcon,
   Lock,
   Newspaper,
   Phone,
-  Play,
-  Search,
+  RotateCcw,
+  Sparkles,
   Users,
 } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import { appStore } from '../stores/appStore'
-import type { HomeBundle } from '../types'
+import type { CampaignItem, HomeBundle } from '../types'
 import {
   eventCategoryLabel,
   formatJalaliDate,
   formatNumberFa,
   formatToman,
-  mediaCategoryLabel,
-  mediaTypeLabel,
   postCategoryLabel,
   resolveMediaUrl,
 } from '../utils/format'
 import { calculateIranPrayerTimes, IRAN_PROVINCES } from '../utils/prayerTimes'
 import { enumerateIsoRange } from '../utils/jalali'
+import { getTodayDhikr, WEEKLY_DHIKRS } from '../data/dailyDhikr'
 
 defineOptions({ name: 'HomeView' })
 
@@ -44,6 +43,16 @@ const bundle = ref<HomeBundle | null>(null)
 const zikrCount = ref(0)
 const zikrCompletedCycles = ref(0)
 const zikrBusy = ref(false)
+const dynamicNewsCatMap = ref<Record<string, string>>({})
+const dynamicEventCatMap = ref<Record<string, string>>({})
+
+function resolvePostCategoryLabel(cat: string): string {
+  return dynamicNewsCatMap.value[cat] || postCategoryLabel(cat)
+}
+
+function resolveEventCategoryLabel(cat: string): string {
+  return dynamicEventCatMap.value[cat] || eventCategoryLabel(cat)
+}
 
 const prayerData = computed(() => {
   const iso = prayerFromIso.value || todayIso
@@ -93,12 +102,80 @@ function onProvinceChange() {
 const orderedSections = computed(() => {
   const list = bundle.value?.settings?.home_sections || []
   return [...list]
-    .filter((s) => s.enabled && String(s.type) !== 'eitaa_banner')
+    .filter((s) => s.enabled && String(s.type) !== 'eitaa_banner' && String(s.type) !== 'media_showcase')
     .sort((a, b) => a.order - b.order)
 })
 
+const dailyDhikrAnchorId = computed(() => {
+  const list = orderedSections.value
+  const prayerSec = list.find((s) => s.type === 'prayer_times')
+  if (prayerSec) return prayerSec.id
+  const heroSec = list.find((s) => s.type === 'hero')
+  if (heroSec) return heroSec.id
+  return list[0]?.id || ''
+})
+
+const todayDhikr = getTodayDhikr()
+const selectedDhikrDayIndex = ref<number>(todayDhikr.dayIndex)
+const DAILY_DHIKR_STORAGE_KEY = `nedayemasjed_daily_dhikr_${todayIso}`
+
+function loadDailyDhikrCounts(): Record<number, number> {
+  try {
+    const raw = localStorage.getItem(DAILY_DHIKR_STORAGE_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch {
+    // ignore storage errors
+  }
+  return {}
+}
+
+const dailyDhikrCounts = ref<Record<number, number>>(loadDailyDhikrCounts())
+
+const activeDailyDhikr = computed(
+  () => WEEKLY_DHIKRS.find((d) => d.dayIndex === selectedDhikrDayIndex.value) || todayDhikr,
+)
+
+const activeDailyDhikrCount = computed(() => dailyDhikrCounts.value[activeDailyDhikr.value.dayIndex] || 0)
+
+function incrementDailyDhikr(step = 1) {
+  const idx = activeDailyDhikr.value.dayIndex
+  const prev = dailyDhikrCounts.value[idx] || 0
+  const next = Math.min(activeDailyDhikr.value.count, prev + step)
+  dailyDhikrCounts.value = { ...dailyDhikrCounts.value, [idx]: next }
+  try {
+    localStorage.setItem(DAILY_DHIKR_STORAGE_KEY, JSON.stringify(dailyDhikrCounts.value))
+  } catch {
+    // ignore
+  }
+  if (prev < activeDailyDhikr.value.count && next >= activeDailyDhikr.value.count) {
+    appStore.toast(`قبول باشد — ۱۰۰ مرتبه ذکر روز ${activeDailyDhikr.value.dayName} کامل شد.`, 'success')
+  }
+}
+
+function resetDailyDhikr() {
+  const idx = activeDailyDhikr.value.dayIndex
+  dailyDhikrCounts.value = { ...dailyDhikrCounts.value, [idx]: 0 }
+  try {
+    localStorage.setItem(DAILY_DHIKR_STORAGE_KEY, JSON.stringify(dailyDhikrCounts.value))
+  } catch {
+    // ignore
+  }
+}
+
+function isCampaignUnlimited(camp: CampaignItem): boolean {
+  return Boolean(camp.is_unlimited || !camp.goal_amount_toman || camp.goal_amount_toman <= 0)
+}
+
+function isCampaignCompleted(camp: CampaignItem): boolean {
+  if (isCampaignUnlimited(camp)) return false
+  return Boolean(
+    camp.is_completed ||
+      (camp.goal_amount_toman > 0 && camp.collected_amount_toman + (camp.reserved_amount_toman || 0) >= camp.goal_amount_toman),
+  )
+}
+
 function campaignPct(collected: number, goal: number): number {
-  if (!goal || goal <= 0) return 100
+  if (!goal || goal <= 0) return 0
   return Math.min(100, Math.round((collected / goal) * 100))
 }
 
@@ -131,9 +208,16 @@ async function loadHome(retries = 2) {
   loading.value = true
   loadError.value = ''
   try {
-    bundle.value = await PublicApi.getHome()
+    const [homeRes, newsCats, eventCats] = await Promise.all([
+      PublicApi.getHome(),
+      PublicApi.getCategories('news').catch(() => ({ items: [] })),
+      PublicApi.getCategories('events').catch(() => ({ items: [] })),
+    ])
+    bundle.value = homeRes
     zikrCount.value = bundle.value.zikr_count || 0
     zikrCompletedCycles.value = bundle.value.zikr_completed_cycles || 0
+    dynamicNewsCatMap.value = Object.fromEntries((newsCats.items || []).map((c) => [c.key, c.label]))
+    dynamicEventCatMap.value = Object.fromEntries((eventCats.items || []).map((c) => [c.key, c.label]))
   } catch (err) {
     if (retries > 0) {
       setTimeout(() => loadHome(retries - 1), 1500)
@@ -207,17 +291,6 @@ onActivated(() => {
                 </RouterLink>
               </div>
 
-              <div class="hero-utility-links">
-                <RouterLink v-if="bundle.settings.features.quran_enabled !== false" to="/quran" class="utility-link">
-                  <BookOpen :size="15" />
-                  <span>قرآن کریم و ادعیه</span>
-                </RouterLink>
-                <span class="meta-sep" aria-hidden="true">·</span>
-                <RouterLink to="/track" class="utility-link">
-                  <Search :size="15" />
-                  <span>پیگیری کد ثبت‌نام و نذورات</span>
-                </RouterLink>
-              </div>
             </div>
 
             <div class="hero-visual">
@@ -367,12 +440,20 @@ onActivated(() => {
             <div class="meta-inline">
               <span class="meta-cat">{{ camp.category }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="meta-accent tabular">{{ campaignPct(camp.collected_amount_toman, camp.goal_amount_toman) }}٪ تحقق</span>
+              <span v-if="isCampaignUnlimited(camp)" class="unlimited-tag">
+                <InfinityIcon :size="13" />
+                بدون سقف
+              </span>
+              <span v-else class="meta-accent tabular">{{ campaignPct(camp.collected_amount_toman, camp.goal_amount_toman) }}٪ تحقق</span>
             </div>
             <h3 class="card-h3">{{ camp.title }}</h3>
             <p class="muted card-body-text">{{ camp.description }}</p>
 
-            <div class="progress-wrap">
+            <div v-if="isCampaignUnlimited(camp)" class="unlimited-summary tabular">
+              <span>مشارکت ثبت‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
+              <span class="muted small">نذر و هدیه آزاد (بدون محدودیت سقف)</span>
+            </div>
+            <div v-else class="progress-wrap">
               <div class="progress-track">
                 <div
                   class="progress-fill"
@@ -388,11 +469,11 @@ onActivated(() => {
             <RouterLink
               :to="`/donations?campaign=${camp.slug}`"
               class="btn"
-              :class="(camp.is_completed || (camp.goal_amount_toman > 0 && camp.collected_amount_toman + (camp.reserved_amount_toman || 0) >= camp.goal_amount_toman)) ? 'btn-outline' : 'btn-primary'"
+              :class="isCampaignCompleted(camp) ? 'btn-outline' : 'btn-primary'"
               style="width: 100%; margin-top: 6px"
             >
               <HeartHandshake :size="16" />
-              <span>{{ (camp.is_completed || (camp.goal_amount_toman > 0 && camp.collected_amount_toman + (camp.reserved_amount_toman || 0) >= camp.goal_amount_toman)) ? 'سقف پویش تکمیل شده است' : 'مشارکت در پویش' }}</span>
+              <span>{{ isCampaignCompleted(camp) ? 'سقف پویش تکمیل شده است' : 'مشارکت در پویش' }}</span>
             </RouterLink>
           </div>
         </div>
@@ -427,7 +508,7 @@ onActivated(() => {
               />
             </div>
             <div class="meta-inline">
-              <span class="meta-cat">{{ eventCategoryLabel(evt.category) }}</span>
+              <span class="meta-cat">{{ resolveEventCategoryLabel(evt.category) }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
               <span v-if="evt.requires_auth" class="meta-accent inline-flex-ico"><Lock :size="12" /> ویژه اعضا</span>
               <span v-else class="meta-success">مهمان و عضو</span>
@@ -448,6 +529,15 @@ onActivated(() => {
                 <template v-if="evt.capacity > 0">از {{ formatNumberFa(evt.capacity) }} نفر</template>
                 <template v-else>ثبت‌نام</template>
               </span>
+            </div>
+            <div
+              v-if="evt.registration_deadline"
+              class="deadline-line tabular"
+              :class="{ 'deadline-expired': evt.is_registration_expired }"
+            >
+              <Clock :size="13" />
+              <span v-if="evt.is_registration_expired">پایان مهلت ثبت‌نام ({{ evt.registration_deadline }})</span>
+              <span v-else>مهلت ثبت‌نام: {{ evt.registration_deadline }}</span>
             </div>
           </RouterLink>
         </div>
@@ -482,12 +572,12 @@ onActivated(() => {
               />
               <div v-else class="post-placeholder">
                 <Newspaper :size="22" />
-                <span>{{ postCategoryLabel(post.category) }}</span>
+                <span>{{ resolvePostCategoryLabel(post.category) }}</span>
               </div>
             </div>
 
             <div class="meta-inline">
-              <span class="meta-cat">{{ postCategoryLabel(post.category) }}</span>
+              <span class="meta-cat">{{ resolvePostCategoryLabel(post.category) }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
               <span class="tabular">{{ formatJalaliDate(post.created_at) }}</span>
               <template v-if="post.attachments?.length">
@@ -592,28 +682,92 @@ onActivated(() => {
         </div>
       </section>
 
-      <!-- 10. MEDIA SHOWCASE -->
-      <section v-else-if="sec.type === 'media_showcase' && bundle.media.length" class="container section">
-        <div class="section-header">
-          <div>
-            <h2 class="section-title">{{ sec.title }}</h2>
-            <p class="section-subtitle">{{ sec.subtitle }}</p>
-          </div>
-          <RouterLink to="/media" class="btn btn-outline btn-sm">
-            <span>گالری کامل رسانه</span>
-            <ArrowLeft :size="14" />
-          </RouterLink>
-        </div>
-
-        <div class="grid grid-3">
-          <div v-for="m in bundle.media.slice(0, sec.limit || 4)" :key="m.id" class="card media-card">
-            <img v-if="m.media_type === 'image'" :src="resolveMediaUrl(m.url)" :alt="m.title" class="post-thumb" />
-            <div v-else class="media-icon-box">
-              <Play :size="24" />
-              <span>{{ mediaTypeLabel(m.media_type) }} · {{ mediaCategoryLabel(m.category) }}</span>
+      <!-- DAILY DHIKR OF THE WEEK (anchored after prayer times or hero) -->
+      <section v-if="sec.id === dailyDhikrAnchorId" class="container section-tight">
+        <div class="card daily-dhikr-card">
+          <div class="daily-dhikr-head">
+            <div class="daily-dhikr-title-wrap">
+              <div class="daily-dhikr-icon"><Sparkles :size="18" /></div>
+              <div>
+                <div class="meta-inline">
+                  <span class="meta-cat">ذکر روز هفته</span>
+                  <span class="meta-sep" aria-hidden="true">·</span>
+                  <span class="meta-accent">
+                    {{ activeDailyDhikr.dayName }}
+                    <template v-if="activeDailyDhikr.dayIndex === todayDhikr.dayIndex">(امروز)</template>
+                  </span>
+                  <span class="meta-sep" aria-hidden="true">·</span>
+                  <span class="tabular">{{ formatNumberFa(activeDailyDhikr.count) }} مرتبه</span>
+                </div>
+              </div>
             </div>
-            <h3 class="card-h3" style="margin-top: 12px">{{ m.title }}</h3>
-            <audio v-if="m.media_type === 'audio'" controls :src="resolveMediaUrl(m.url)" style="width: 100%; margin-top: 8px" />
+
+            <div class="dhikr-days-strip" role="tablist" aria-label="روزهای هفته">
+              <button
+                v-for="d in WEEKLY_DHIKRS"
+                :key="d.dayIndex"
+                type="button"
+                role="tab"
+                :aria-selected="selectedDhikrDayIndex === d.dayIndex"
+                class="dhikr-day-btn"
+                :class="{
+                  active: selectedDhikrDayIndex === d.dayIndex,
+                  today: d.dayIndex === todayDhikr.dayIndex,
+                }"
+                @click="selectedDhikrDayIndex = d.dayIndex"
+              >
+                {{ d.dayName }}
+              </button>
+            </div>
+          </div>
+
+          <div class="daily-dhikr-body">
+            <p class="daily-dhikr-ar arabic-text">{{ activeDailyDhikr.arabic }}</p>
+            <p class="daily-dhikr-fa">{{ activeDailyDhikr.translation }}</p>
+          </div>
+
+          <div class="daily-dhikr-foot">
+            <div class="dhikr-counter-progress">
+              <div class="dhikr-counter-meta tabular">
+                <span>شمارنده تسبیح امروز:</span>
+                <strong>{{ formatNumberFa(activeDailyDhikrCount) }} / {{ formatNumberFa(activeDailyDhikr.count) }}</strong>
+              </div>
+              <div class="progress-track" style="height: 6px">
+                <div
+                  class="progress-fill"
+                  :style="{ width: `${Math.min(100, Math.round((activeDailyDhikrCount / activeDailyDhikr.count) * 100))}%` }"
+                />
+              </div>
+            </div>
+
+            <div class="dhikr-counter-actions">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="activeDailyDhikrCount >= activeDailyDhikr.count"
+                @click="incrementDailyDhikr(1)"
+              >
+                +۱ ذکر
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                :disabled="activeDailyDhikrCount >= activeDailyDhikr.count"
+                @click="incrementDailyDhikr(10)"
+              >
+                +۱۰
+              </button>
+              <button
+                v-if="activeDailyDhikrCount > 0"
+                type="button"
+                class="btn btn-ghost btn-sm"
+                title="شروع مجدد شمارنده"
+                aria-label="شروع مجدد شمارنده"
+                @click="resetDailyDhikr"
+              >
+                <RotateCcw :size="14" />
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -1210,5 +1364,175 @@ onActivated(() => {
 
 .event-card:hover .event-img {
   transform: scale(1.03);
+}
+
+.daily-dhikr-card {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: linear-gradient(135deg, var(--bg-card) 0%, var(--primary-soft) 100%);
+  border: 1px solid var(--border-color);
+}
+
+.daily-dhikr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.daily-dhikr-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.daily-dhikr-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dhikr-days-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dhikr-day-btn {
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.dhikr-day-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.dhikr-day-btn.today {
+  border-style: dashed;
+  border-color: var(--primary);
+}
+
+.dhikr-day-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  border-style: solid;
+  color: #fff;
+}
+
+.daily-dhikr-body {
+  text-align: center;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+}
+
+.daily-dhikr-ar {
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  line-height: 2;
+  color: var(--primary-dark, var(--primary));
+  margin: 0 0 6px;
+}
+
+.daily-dhikr-fa {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.94rem;
+}
+
+.daily-dhikr-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.dhikr-counter-progress {
+  flex: 1;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dhikr-counter-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.dhikr-counter-meta strong {
+  color: var(--text-main);
+}
+
+.dhikr-counter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unlimited-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.unlimited-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  font-size: 0.85rem;
+}
+
+.deadline-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--primary);
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.deadline-line.deadline-expired {
+  color: var(--danger, #b91c1c);
+}
+
+@media (max-width: 640px) {
+  .daily-dhikr-card {
+    padding: 16px;
+  }
+  .dhikr-counter-actions {
+    width: 100%;
+  }
+  .dhikr-counter-actions .btn {
+    flex: 1;
+  }
 }
 </style>

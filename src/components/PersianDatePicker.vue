@@ -180,7 +180,8 @@ const displayText = computed(() => {
       return `${sTxt} تا ${eTxt}`
     }
     if (s) {
-      return `${formatJalaliDisplay(s.jy, s.jm, s.jd, { longMonth: props.longMonth })} تا ...`
+      const singleLabel = formatJalaliDisplay(s.jy, s.jm, s.jd, { longMonth: props.longMonth })
+      return isRangeActive.value ? `${singleLabel} تا ...` : singleLabel
     }
   }
   if (!props.modelValue) return ''

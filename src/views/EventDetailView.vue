@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { Calendar, Lock, MapPin, Users } from 'lucide-vue-next'
+import { Calendar, Clock, Lock, MapPin, Users } from 'lucide-vue-next'
 import DynamicEventForm from '../components/DynamicEventForm.vue'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
@@ -61,6 +61,15 @@ onMounted(fetchEvent)
               {{ formatNumberFa(event.registered_count) }} ثبت‌نام
               <template v-if="event.capacity > 0">از {{ formatNumberFa(event.capacity) }}</template>
             </span>
+          </div>
+          <div
+            v-if="event.registration_deadline"
+            class="info-item"
+            :class="{ 'info-item-expired': event.is_registration_expired }"
+          >
+            <Clock :size="16" class="info-ico" />
+            <span v-if="event.is_registration_expired">پایان مهلت ثبت‌نام ({{ event.registration_deadline }})</span>
+            <span v-else>مهلت ثبت‌نام: {{ event.registration_deadline }}</span>
           </div>
         </div>
 
@@ -166,5 +175,15 @@ onMounted(fetchEvent)
   line-height: 2;
   margin-top: 16px;
   font-size: 0.98rem;
+}
+
+.info-item-expired {
+  border-color: rgba(185, 28, 28, 0.35);
+  background: rgba(185, 28, 28, 0.06);
+  color: var(--danger, #b91c1c);
+}
+
+.info-item-expired .info-ico {
+  color: var(--danger, #b91c1c);
 }
 </style>

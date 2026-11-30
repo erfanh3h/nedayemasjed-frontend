@@ -1,36 +1,43 @@
 <script setup lang="ts">
-import { onMounted, ref, watch, computed } from 'vue'
-import { Download, FileText, Film, Image as ImageIcon, Maximize2, Music, X } from 'lucide-vue-next'
+import { computed, onMounted, ref, watch } from 'vue'
+import {
+  Download,
+  FileText,
+  Film,
+  Image as ImageIcon,
+  Maximize2,
+  Music,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-vue-next'
 import PaginationBar from '../components/PaginationBar.vue'
 import { PublicApi } from '../services/api'
 import type { MediaItem } from '../types'
-import { formatJalaliDate, mediaCategoryLabel, mediaTypeLabel, resolveMediaUrl } from '../utils/format'
+import { formatJalaliDate, formatNumberFa, mediaCategoryLabel, mediaTypeLabel, resolveMediaUrl } from '../utils/format'
 
 defineOptions({ name: 'MediaGalleryView' })
 
 const items = ref<MediaItem[]>([])
 const currentPage = ref(1)
 const PAGE_SIZE = 9
-const paginatedItems = computed(() => {
-  const start = (currentPage.value - 1) * PAGE_SIZE
-  return items.value.slice(start, start + PAGE_SIZE)
-})
-watch(items, () => { currentPage.value = 1 })
 const loading = ref(true)
 const mediaType = ref('')
 const categoryFilter = ref('')
+const search = ref('')
 const lightboxItem = ref<MediaItem | null>(null)
 
 const filters = [
-  { key: '', label: 'همه فایل‌ها' },
+  { key: '', label: 'همه' },
   { key: 'image', label: 'تصاویر' },
-  { key: 'audio', label: 'صوت و سخنرانی' },
+  { key: 'audio', label: 'صوت' },
   { key: 'video', label: 'ویدئو' },
-  { key: 'document', label: 'جزوات و اسناد' },
+  { key: 'document', label: 'جزوات' },
 ]
 
 const categoryFilters = [
-  { key: '', label: 'همه دسته‌ها' },
+  { key: '', label: 'همه موضوعات' },
   { key: 'gallery', label: 'گالری تصاویر' },
   { key: 'speech', label: 'سخنرانی و صوت' },
   { key: 'quran', label: 'تلاوت و قرآنی' },
@@ -43,6 +50,23 @@ const categoryFilters = [
   { key: 'general', label: 'عمومی' },
 ]
 
+const filteredItems = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  if (!q) return items.value
+  return items.value.filter((m) => `${m.title || ''} ${m.description || ''}`.toLowerCase().includes(q))
+})
+
+const paginatedItems = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return filteredItems.value.slice(start, start + PAGE_SIZE)
+})
+
+const hasActiveFilters = computed(() => Boolean(mediaType.value || categoryFilter.value || search.value.trim()))
+
+watch(filteredItems, () => {
+  currentPage.value = 1
+})
+
 async function loadMedia() {
   loading.value = true
   try {
@@ -51,6 +75,12 @@ async function loadMedia() {
   } finally {
     loading.value = false
   }
+}
+
+function resetAllFilters() {
+  mediaType.value = ''
+  categoryFilter.value = ''
+  search.value = ''
 }
 
 watch([mediaType, categoryFilter], loadMedia)
@@ -66,28 +96,70 @@ onMounted(loadMedia)
       </div>
     </div>
 
-    <div class="card" style="margin-bottom: 20px; display: flex; flex-direction: column; gap: 10px">
-      <div class="filter-pills">
-        <button
-          v-for="f in filters"
-          :key="f.key"
-          class="pill-btn"
-          :class="{ active: mediaType === f.key }"
-          @click="mediaType = f.key"
-        >
-          {{ f.label }}
-        </button>
+    <div class="card filter-header-card" style="margin-bottom: 22px">
+      <div class="filter-top-row">
+        <div class="filter-search-wrap">
+          <Search :size="16" class="filter-search-ico" />
+          <input
+            v-model="search"
+            class="filter-search-input"
+            placeholder="جستجو در عنوان یا توضیحات رسانه..."
+          />
+          <button
+            v-if="search"
+            type="button"
+            class="filter-clear-btn"
+            title="پاک کردن جستجو"
+            aria-label="پاک کردن جستجو"
+            @click="search = ''"
+          >
+            <X :size="14" />
+          </button>
+        </div>
+
+        <div class="filter-controls-group">
+          <div class="segmented-control" role="group" aria-label="نوع فایل">
+            <button
+              v-for="f in filters"
+              :key="f.key"
+              type="button"
+              class="seg-btn"
+              :class="{ active: mediaType === f.key }"
+              @click="mediaType = f.key"
+            >
+              {{ f.label }}
+            </button>
+          </div>
+
+          <div class="filter-meta-actions">
+            <span v-if="!loading" class="filter-count tabular">{{ formatNumberFa(filteredItems.length) }} فایل</span>
+            <button v-if="hasActiveFilters" type="button" class="btn btn-ghost btn-sm" @click="resetAllFilters">
+              <RotateCcw :size="14" />
+              <span>حذف فیلترها</span>
+            </button>
+          </div>
+        </div>
       </div>
-      <div class="filter-pills">
-        <button
-          v-for="cat in categoryFilters"
-          :key="cat.key"
-          class="pill-btn"
-          :class="{ active: categoryFilter === cat.key }"
-          @click="categoryFilter = cat.key"
-        >
-          {{ cat.label }}
-        </button>
+
+      <div class="filter-divider" />
+
+      <div class="filter-cat-row">
+        <span class="filter-row-label">
+          <SlidersHorizontal :size="14" />
+          موضوع:
+        </span>
+        <div class="filter-chips-strip">
+          <button
+            v-for="cat in categoryFilters"
+            :key="cat.key"
+            type="button"
+            class="filter-chip"
+            :class="{ active: categoryFilter === cat.key }"
+            @click="categoryFilter = cat.key"
+          >
+            {{ cat.label }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -96,7 +168,9 @@ onMounted(loadMedia)
       <div class="skeleton" style="height: 240px" />
       <div class="skeleton" style="height: 240px" />
     </div>
-    <div v-else-if="items.length === 0" class="card empty-state">هنوز فایل رسانه‌ای در این بخش منتشر نشده است.</div>
+
+    <div v-else-if="filteredItems.length === 0" class="card empty-state">رسانه‌ای در این بخش یافت نشد.</div>
+
     <div v-else class="grid grid-3">
       <div v-for="m in paginatedItems" :key="m.id" class="card card-interactive media-card">
         <div v-if="m.media_type === 'image'" class="img-wrap" @click="lightboxItem = m">
@@ -138,10 +212,11 @@ onMounted(loadMedia)
         <div class="lightbox-caption">{{ lightboxItem.title }}</div>
       </div>
     </div>
+
     <PaginationBar
-      v-if="!loading && items.length > 0"
+      v-if="!loading && filteredItems.length > 0"
       v-model:page="currentPage"
-      :total-items="items.length"
+      :total-items="filteredItems.length"
       :page-size="PAGE_SIZE"
       scroll-on-change
     />
@@ -149,28 +224,285 @@ onMounted(loadMedia)
 </template>
 
 <style scoped>
-.media-card { display: flex; flex-direction: column; gap: 10px; }
-.img-wrap { position: relative; cursor: zoom-in; }
-.media-img, .media-video { width: 100%; height: 200px; object-fit: cover; border-radius: 12px; display: block; }
+.filter-header-card {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.filter-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filter-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 240px;
+  min-width: 220px;
+  max-width: 360px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 4px 10px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.filter-search-wrap:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.filter-search-ico {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.filter-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 6px 4px;
+  outline: none;
+}
+
+.filter-clear-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.filter-controls-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.segmented-control {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.seg-btn.active {
+  background: var(--bg-card);
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.filter-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-count {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 5px 10px;
+  border-radius: 8px;
+}
+
+.filter-divider {
+  height: 1px;
+  background: var(--border-color);
+}
+
+.filter-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.filter-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.filter-chips-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.filter-chip {
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  color: var(--text-muted);
+  border-radius: 9px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.filter-chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.media-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.img-wrap {
+  position: relative;
+  cursor: zoom-in;
+}
+
+.media-img,
+.media-video {
+  width: 100%;
+  height: 200px;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+}
+
 .zoom-badge {
-  position: absolute; bottom: 10px; left: 10px; width: 30px; height: 30px; border-radius: 8px;
-  background: rgba(0, 0, 0, 0.55); color: #fff; display: grid; place-items: center;
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  display: grid;
+  place-items: center;
 }
-.audio-wrap, .doc-wrap {
-  padding: 20px; border-radius: 12px; background: var(--bg-subtle);
-  display: flex; flex-direction: column; align-items: center; gap: 12px;
+
+.audio-wrap,
+.doc-wrap {
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
-.meta-top { display: flex; justify-content: space-between; align-items: center; }
-.muted { color: var(--text-muted); font-size: 0.85rem; margin: 0; }
+
+.meta-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
 .lightbox {
-  position: fixed; inset: 0; z-index: 2500; background: rgba(0, 0, 0, 0.82);
-  display: grid; place-items: center; padding: 20px;
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  background: rgba(0, 0, 0, 0.82);
+  display: grid;
+  place-items: center;
+  padding: 20px;
 }
-.lightbox-inner { position: relative; max-width: 920px; width: 100%; text-align: center; }
-.lightbox-inner img { max-width: 100%; max-height: 80vh; border-radius: 14px; }
-.lightbox-caption { color: #fff; margin-top: 10px; font-weight: 600; }
+
+.lightbox-inner {
+  position: relative;
+  max-width: 920px;
+  width: 100%;
+  text-align: center;
+}
+
+.lightbox-inner img {
+  max-width: 100%;
+  max-height: 80vh;
+  border-radius: 14px;
+}
+
+.lightbox-caption {
+  color: #fff;
+  margin-top: 10px;
+  font-weight: 600;
+}
+
 .lightbox-close {
-  position: absolute; top: -14px; left: -14px; width: 38px; height: 38px; border-radius: 50%;
-  background: #fff; color: #111; border: none; display: grid; place-items: center; cursor: pointer;
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .filter-header-card {
+    padding: 14px;
+  }
+  .filter-search-wrap {
+    max-width: none;
+    width: 100%;
+  }
+  .filter-controls-group {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 </style>

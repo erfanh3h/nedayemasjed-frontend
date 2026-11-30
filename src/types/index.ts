@@ -148,17 +148,7 @@ export interface PostAttachment {
   caption?: string
 }
 
-export type PostCategory =
-  | 'news'
-  | 'announcement'
-  | 'speech'
-  | 'cultural'
-  | 'eitaa'
-  | 'quran'
-  | 'youth'
-  | 'basij'
-  | 'charity'
-  | 'report'
+export type PostCategory = string
 
 export interface PostItem {
   id: string
@@ -186,17 +176,7 @@ export interface CustomFieldSchema {
   placeholder: string
 }
 
-export type EventCategory =
-  | 'ceremony'
-  | 'class'
-  | 'volunteer'
-  | 'conference'
-  | 'camp'
-  | 'youth'
-  | 'basij'
-  | 'quran'
-  | 'charity'
-  | 'sports'
+export type EventCategory = string
 
 export interface EventItem {
   id: string
@@ -209,6 +189,7 @@ export interface EventItem {
   start_at: string
   end_at: string
   registration_deadline?: string
+  is_registration_expired?: boolean
   capacity: number
   registered_count: number
   requires_auth: boolean
@@ -230,6 +211,7 @@ export interface CampaignItem {
   category: string
   cover_image_url: string
   goal_amount_toman: number
+  is_unlimited?: boolean
   collected_amount_toman: number
   reserved_amount_toman?: number
   remaining_amount_toman?: number | null
@@ -491,6 +473,7 @@ export interface TransparencyReport {
     title: string
     category: string
     goal_amount_toman: number
+  is_unlimited?: boolean
     collected_amount_toman: number
     progress_percent: number
     contributions_count: number
@@ -511,4 +494,12 @@ export interface SubmissionItem {
   is_read?: boolean
   read_at?: string
   created_at: string
+}
+
+export interface CategoryItem {
+  id: string
+  scope: 'news' | 'events' | 'charity'
+  key: string
+  label: string
+  is_builtin?: boolean
 }

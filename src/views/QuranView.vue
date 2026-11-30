@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   BookCheck,
@@ -206,12 +206,34 @@ const estekharehNiyyat = ref('')
 const estekharehResult = ref<EstekharehEntry | null>(null)
 const estekharehOpening = ref(false)
 const estekharehLookupPage = ref('')
+const estekharehStageRef = ref<HTMLElement | null>(null)
 const generatingCard = ref(false)
 const copiedKind = ref<'' | 'text' | 'link'>('')
 const supportsNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
-function syncEstekharehUrl(page: number) {
-  router.replace({ query: { ...route.query, tab: 'estekhareh', page: String(page) } }).catch(() => {})
+function syncEstekharehUrl(page?: number) {
+  const nextQuery: Record<string, any> = { ...route.query, tab: 'estekhareh' }
+  if (page) {
+    nextQuery.page = String(page)
+  } else {
+    delete nextQuery.page
+  }
+  router.replace({ query: nextQuery }).catch(() => {})
+}
+
+function scrollToEstekharehStage() {
+  nextTick(() => {
+    estekharehStageRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
+
+function resetEstekhareh() {
+  estekharehResult.value = null
+  estekharehNiyyat.value = ''
+  estekharehLookupPage.value = ''
+  copiedKind.value = ''
+  syncEstekharehUrl()
+  scrollToEstekharehStage()
 }
 
 function getEstekharehShareUrl(entry: EstekharehEntry): string {
@@ -225,10 +247,11 @@ async function performEstekhareh() {
   try {
     const [chosen] = await Promise.all([
       pickRandomEstekharehAsync(),
-      new Promise((resolve) => window.setTimeout(resolve, 360)),
+      new Promise((resolve) => window.setTimeout(resolve, 260)),
     ])
     estekharehResult.value = chosen
     syncEstekharehUrl(chosen.page)
+    scrollToEstekharehStage()
   } catch {
     appStore.toast('خطا در بارگذاری اطلاعات استخاره. لطفاً دوباره تلاش کنید.', 'error')
   } finally {
@@ -252,6 +275,7 @@ async function lookupEstekharehByPage() {
   }
   estekharehResult.value = found
   syncEstekharehUrl(found.page)
+  scrollToEstekharehStage()
 }
 
 async function copyToClipboard(text: string): Promise<boolean> {
@@ -608,176 +632,205 @@ onMounted(async () => {
       </div>
     </template>
 
-    <!-- TAB 2: ESTEKHAREH WITH QURAN (ALL 302 ODD PAGES — AVINY COMPLETE STANDARD) -->
+    <!-- TAB 2: ESTEKHAREH WITH QURAN (ALL 302 ODD PAGES — CLEAN TWO-STATE FLOW) -->
     <template v-else-if="activeTab === 'estekhareh'">
-      <div class="estekhareh-top-grid">
-        <div class="card estekhareh-action-card">
-          <div class="bismillah-estekhareh">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</div>
-          <div class="dua-quote-box">
-            <p class="dua-quote-ar">{{ ESTEKHAREH_DUA.arabic }}</p>
-            <p class="muted small" style="line-height: 1.8">{{ ESTEKHAREH_DUA.persian }}</p>
-          </div>
+      <div ref="estekharehStageRef" class="estekhareh-stage">
+        <!-- STATE 1: NIYYAT & START -->
+        <div v-if="!estekharehResult" class="estekhareh-top-grid">
+          <div class="card estekhareh-action-card">
+            <div class="estekhareh-hero-badge">
+              <Sparkles :size="15" />
+              <span>استخاره آنلاین با قرآن کریم</span>
+            </div>
+            <div class="bismillah-estekhareh">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</div>
+            <div class="dua-quote-box">
+              <p class="dua-quote-ar">{{ ESTEKHAREH_DUA.arabic }}</p>
+              <p class="muted small" style="line-height: 1.85; margin: 0">{{ ESTEKHAREH_DUA.persian }}</p>
+            </div>
 
-          <div class="field" style="width: 100%; text-align: right">
-            <label for="estekhareh-niyyat">نیت استخاره (اختیاری — فقط نزد خودتان می‌ماند)</label>
-            <input
-              id="estekhareh-niyyat"
-              v-model="estekharehNiyyat"
-              class="input"
-              placeholder="نیت خود را با حضور قلب در ذهن بیاورید یا بنویسید..."
-            />
-          </div>
-
-          <div class="estekhareh-cta-row">
-            <button
-              type="button"
-              class="btn btn-primary estekhareh-main-btn"
-              :disabled="estekharehOpening"
-              @click="performEstekhareh"
-            >
-              <Compass :size="18" />
-              <span>{{ estekharehOpening ? 'در حال گشودن مصحف شریف...' : estekharehResult ? 'انجام استخاره جدید' : 'انجام استخاره با قرآن کریم' }}</span>
-            </button>
-          </div>
-
-          <div class="page-lookup-bar">
-            <span class="muted small">یا مشاهده مستقیم بر اساس شماره صفحه فرد مصحف (۱ تا ۶۰۳):</span>
-            <div class="lookup-controls">
+            <div class="field" style="width: 100%; text-align: right">
+              <label for="estekhareh-niyyat">نیت استخاره (اختیاری — محرمانه نزد خودتان)</label>
               <input
-                v-model="estekharehLookupPage"
-                type="number"
-                min="1"
-                max="603"
-                class="input lookup-input"
-                dir="ltr"
-                placeholder="مثلاً 297"
-                @keyup.enter="lookupEstekharehByPage"
+                id="estekhareh-niyyat"
+                v-model="estekharehNiyyat"
+                class="input"
+                placeholder="نیت خود را با حضور قلب در ذهن بیاورید یا اینجا بنویسید..."
+                @keyup.enter="performEstekhareh"
               />
-              <button type="button" class="btn btn-outline btn-sm" @click="lookupEstekharehByPage">
-                مشاهده صفحه
+            </div>
+
+            <div class="estekhareh-cta-row">
+              <button
+                type="button"
+                class="btn btn-primary estekhareh-main-btn"
+                :disabled="estekharehOpening"
+                @click="performEstekhareh"
+              >
+                <Compass :size="20" />
+                <span>{{ estekharehOpening ? 'در حال گشودن مصحف شریف...' : 'انجام استخاره با قرآن کریم' }}</span>
               </button>
             </div>
-          </div>
-        </div>
 
-        <div class="card estekhareh-guide-card">
-          <h3 style="margin-top: 0">آداب و شرایط استخاره با قرآن</h3>
-          <div class="etiquette-list">
-            <div v-for="st in ESTEKHAREH_STEPS" :key="st.step" class="etiquette-item">
-              <span class="et-num">{{ toPersianDigits(st.step) }}</span>
-              <div>
-                <strong>{{ st.title }}</strong>
-                <p class="muted small" style="margin-top: 4px; line-height: 1.75">{{ st.text }}</p>
+            <div class="page-lookup-bar">
+              <span class="muted small">یا مشاهده مستقیم بر اساس شماره صفحه فرد مصحف (۱ تا ۶۰۳):</span>
+              <div class="lookup-controls">
+                <input
+                  v-model="estekharehLookupPage"
+                  type="number"
+                  min="1"
+                  max="603"
+                  class="input lookup-input"
+                  dir="ltr"
+                  placeholder="مثلاً 297"
+                  @keyup.enter="lookupEstekharehByPage"
+                />
+                <button type="button" class="btn btn-outline btn-sm" @click="lookupEstekharehByPage">
+                  مشاهده صفحه
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card estekhareh-guide-card">
+            <h3 style="margin-top: 0">آداب و شرایط استخاره با قرآن</h3>
+            <div class="etiquette-list">
+              <div v-for="st in ESTEKHAREH_STEPS" :key="st.step" class="etiquette-item">
+                <span class="et-num">{{ toPersianDigits(st.step) }}</span>
+                <div>
+                  <strong>{{ st.title }}</strong>
+                  <p class="muted small" style="margin-top: 4px; line-height: 1.75">{{ st.text }}</p>
+                </div>
               </div>
             </div>
           </div>
         </div>
+
+        <!-- STATE 2: DEDICATED ESTEKHAREH RESULT VIEW -->
+        <article v-else class="card estekhareh-result-card estekhareh-result-focused">
+          <div class="estekhareh-result-topbar">
+            <button type="button" class="btn btn-outline btn-sm" @click="resetEstekhareh">
+              <RotateCcw :size="15" />
+              <span>بازگشت و استخاره جدید</span>
+            </button>
+            <div class="estekhareh-result-top-actions">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="generatingCard"
+                @click="downloadEstekharehCard"
+              >
+                <ImageDown :size="15" />
+                <span>{{ generatingCard ? 'در حال ساخت تصویر...' : 'ذخیره تصویر نتیجه' }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="verdict-banner" :class="verdictToneClass(estekharehResult.level)">
+            <div class="verdict-main">
+              <span class="verdict-kicker">نتیجه استخاره شما</span>
+              <h2 class="verdict-title">{{ estekharehResult.result }}</h2>
+              <p v-if="estekharehNiyyat.trim()" class="verdict-niyyat">
+                نیت: {{ estekharehNiyyat.trim() }}
+              </p>
+            </div>
+            <div class="verdict-meta-chips">
+              <span class="verdict-chip">{{ verdictToneLabel(estekharehResult.level) }}</span>
+              <span class="verdict-chip tabular">صفحه {{ toPersianDigits(estekharehResult.page) }}</span>
+              <span class="verdict-chip tabular">جزء {{ toPersianDigits(estekharehResult.juz) }}</span>
+              <span class="verdict-chip">سوره {{ estekharehResult.surah }} — آیه {{ toPersianDigits(estekharehResult.ayah) }}</span>
+            </div>
+          </div>
+
+          <!-- Quranic Ayah Block -->
+          <div class="estekhareh-ayah-box">
+            <div class="estekhareh-ayah-head">
+              <div>
+                <strong class="surah-mini-ar">{{ estekharehResult.surahAr || `سوره ${estekharehResult.surah}` }}</strong>
+                <span class="muted small"> • سوره {{ estekharehResult.surah }}، آیه {{ toPersianDigits(estekharehResult.ayah) }}</span>
+              </div>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                @click="jumpToJuzRecitation(estekharehResult.surahNumber)"
+              >
+                <BookOpen :size="14" />
+                <span>مطالعه کامل این سوره در قرآن</span>
+              </button>
+            </div>
+            <p class="ayah-ar" style="font-size: 25px; margin-top: 12px">{{ estekharehResult.arabic }}</p>
+            <p class="ayah-fa">{{ estekharehResult.translation }}</p>
+          </div>
+
+          <!-- 3 Aviny Interpretation Cards: General, Marriage, Business -->
+          <div class="interpretation-grid">
+            <div class="interp-card">
+              <div class="interp-head">
+                <Scale :size="18" color="var(--primary)" />
+                <h3>نتیجه کلی</h3>
+              </div>
+              <p>{{ estekharehResult.general }}</p>
+            </div>
+
+            <div class="interp-card">
+              <div class="interp-head">
+                <HeartHandshake :size="18" color="var(--accent)" />
+                <h3>نتیجه ازدواج</h3>
+              </div>
+              <p>{{ estekharehResult.marriage }}</p>
+            </div>
+
+            <div class="interp-card">
+              <div class="interp-head">
+                <Briefcase :size="18" color="var(--primary)" />
+                <h3>نتیجه معامله و کار</h3>
+              </div>
+              <p>{{ estekharehResult.business }}</p>
+            </div>
+          </div>
+
+          <!-- Dedicated Shareable Result Bar -->
+          <div class="estekhareh-share-bar">
+            <div class="estekhareh-share-lead">
+              <Share2 :size="16" />
+              <span>اشتراک‌گذاری نتیجه این استخاره:</span>
+            </div>
+            <div class="estekhareh-share-actions">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="generatingCard"
+                @click="downloadEstekharehCard"
+              >
+                <ImageDown :size="15" />
+                <span>{{ generatingCard ? 'در حال ساخت تصویر...' : 'دانلود تصویر نتیجه' }}</span>
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" @click="copyEstekharehText">
+                <Check v-if="copiedKind === 'text'" :size="15" />
+                <Copy v-else :size="15" />
+                <span>{{ copiedKind === 'text' ? 'متن کپی شد' : 'کپی متن کامل' }}</span>
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" @click="copyEstekharehLink">
+                <Check v-if="copiedKind === 'link'" :size="15" />
+                <Link2 v-else :size="15" />
+                <span>{{ copiedKind === 'link' ? 'لینک کپی شد' : 'کپی لینک' }}</span>
+              </button>
+              <button type="button" class="btn btn-outline btn-sm eitaa-btn" @click="shareEstekharehEitaa">
+                <Send :size="14" />
+                <span>ارسال در ایتا</span>
+              </button>
+              <button
+                v-if="supportsNativeShare"
+                type="button"
+                class="btn btn-outline btn-sm"
+                @click="nativeShareEstekhareh"
+              >
+                <Share2 :size="14" />
+                <span>اشتراک سریع</span>
+              </button>
+            </div>
+          </div>
+        </article>
       </div>
-
-      <!-- Estekhareh Result Sheet -->
-      <article v-if="estekharehResult" class="card estekhareh-result-card">
-        <div class="verdict-banner" :class="verdictToneClass(estekharehResult.level)">
-          <div class="verdict-main">
-            <span class="verdict-kicker">نتیجه استخاره</span>
-            <h2 class="verdict-title">{{ estekharehResult.result }}</h2>
-          </div>
-          <div class="verdict-meta-chips">
-            <span class="verdict-chip">{{ verdictToneLabel(estekharehResult.level) }}</span>
-            <span class="verdict-chip tabular">صفحه {{ toPersianDigits(estekharehResult.page) }}</span>
-            <span class="verdict-chip tabular">جزء {{ toPersianDigits(estekharehResult.juz) }}</span>
-            <span class="verdict-chip">سوره {{ estekharehResult.surah }} — آیه {{ toPersianDigits(estekharehResult.ayah) }}</span>
-          </div>
-        </div>
-
-        <!-- Quranic Ayah Block -->
-        <div class="estekhareh-ayah-box">
-          <div class="estekhareh-ayah-head">
-            <div>
-              <strong class="surah-mini-ar">{{ estekharehResult.surahAr || `سوره ${estekharehResult.surah}` }}</strong>
-              <span class="muted small"> • سوره {{ estekharehResult.surah }}، آیه {{ toPersianDigits(estekharehResult.ayah) }}</span>
-            </div>
-            <button
-              type="button"
-              class="btn btn-outline btn-sm"
-              @click="jumpToJuzRecitation(estekharehResult.surahNumber)"
-            >
-              <BookOpen :size="14" />
-              <span>مطالعه کامل این سوره در قرآن</span>
-            </button>
-          </div>
-          <p class="ayah-ar" style="font-size: 25px; margin-top: 12px">{{ estekharehResult.arabic }}</p>
-          <p class="ayah-fa">{{ estekharehResult.translation }}</p>
-        </div>
-
-        <!-- 3 Aviny Interpretation Cards: General, Marriage, Business -->
-        <div class="interpretation-grid">
-          <div class="interp-card">
-            <div class="interp-head">
-              <Scale :size="18" color="var(--primary)" />
-              <h3>نتیجه کلی</h3>
-            </div>
-            <p>{{ estekharehResult.general }}</p>
-          </div>
-
-          <div class="interp-card">
-            <div class="interp-head">
-              <HeartHandshake :size="18" color="var(--accent)" />
-              <h3>نتیجه ازدواج</h3>
-            </div>
-            <p>{{ estekharehResult.marriage }}</p>
-          </div>
-
-          <div class="interp-card">
-            <div class="interp-head">
-              <Briefcase :size="18" color="var(--primary)" />
-              <h3>نتیجه معامله و کار</h3>
-            </div>
-            <p>{{ estekharehResult.business }}</p>
-          </div>
-        </div>
-
-        <!-- Dedicated Shareable Result Bar -->
-        <div class="estekhareh-share-bar">
-          <div class="estekhareh-share-lead">
-            <Share2 :size="16" />
-            <span>اشتراک‌گذاری نتیجه این استخاره:</span>
-          </div>
-          <div class="estekhareh-share-actions">
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="generatingCard"
-              @click="downloadEstekharehCard"
-            >
-              <ImageDown :size="15" />
-              <span>{{ generatingCard ? 'در حال ساخت تصویر...' : 'دانلود کارت تصویری' }}</span>
-            </button>
-            <button type="button" class="btn btn-outline btn-sm" @click="copyEstekharehText">
-              <Check v-if="copiedKind === 'text'" :size="15" />
-              <Copy v-else :size="15" />
-              <span>{{ copiedKind === 'text' ? 'متن کپی شد' : 'کپی متن کامل' }}</span>
-            </button>
-            <button type="button" class="btn btn-outline btn-sm" @click="copyEstekharehLink">
-              <Check v-if="copiedKind === 'link'" :size="15" />
-              <Link2 v-else :size="15" />
-              <span>{{ copiedKind === 'link' ? 'لینک کپی شد' : 'کپی لینک مستقیم' }}</span>
-            </button>
-            <button type="button" class="btn btn-outline btn-sm eitaa-btn" @click="shareEstekharehEitaa">
-              <Send :size="14" />
-              <span>ارسال در ایتا</span>
-            </button>
-            <button
-              v-if="supportsNativeShare"
-              type="button"
-              class="btn btn-outline btn-sm"
-              @click="nativeShareEstekhareh"
-            >
-              <Share2 :size="14" />
-              <span>اشتراک سریع</span>
-            </button>
-          </div>
-        </div>
-      </article>
     </template>
 
     <!-- TAB 2: SAHIFA SAJJADIYA — COMPLETE 54 DUAS QURAN-LIKE READER -->
@@ -2062,5 +2115,72 @@ onMounted(async () => {
 .eitaa-btn:hover {
   border-color: #ea580c;
   background: rgba(234, 88, 12, 0.08);
+}
+
+.estekhareh-stage {
+  scroll-margin-top: 84px;
+}
+
+.estekhareh-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.estekhareh-main-btn {
+  min-width: 260px;
+  padding-inline: 26px;
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.estekhareh-result-focused {
+  animation: estekharehFadeIn 0.25s ease-out;
+}
+
+@keyframes estekharehFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.estekhareh-result-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.estekhareh-result-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.verdict-niyyat {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  opacity: 0.92;
+  background: rgba(255, 255, 255, 0.55);
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 8px;
 }
 </style>

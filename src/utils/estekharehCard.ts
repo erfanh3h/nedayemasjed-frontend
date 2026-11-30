@@ -254,18 +254,12 @@ export async function renderEstekharehCardBlob(entry: EstekharehEntry, niyyat = 
     y += cardH + cardGap
   }
 
-  // Footer (RTL title + clean LTR link)
+  // Clean Footer (no link/URL on image)
   ctx.textAlign = 'center'
   ctx.direction = 'rtl'
   ctx.fillStyle = '#0f766e'
-  ctx.font = '700 19px Vazirmatn, Tahoma, sans-serif'
-  ctx.fillText('ندای مسجد • مسجد امام سجاد علیه السلام', W / 2, H - 84)
-  ctx.direction = 'ltr'
-  ctx.fillStyle = '#64748b'
-  ctx.font = '600 16px Vazirmatn, Tahoma, sans-serif'
-  const host = typeof window !== 'undefined' ? window.location.host : 'nedayemasjed.ir'
-  ctx.fillText(`${host}/quran?tab=estekhareh&page=${entry.page}`, W / 2, H - 56)
-  ctx.direction = 'rtl'
+  ctx.font = '700 20px Vazirmatn, Tahoma, sans-serif'
+  ctx.fillText('ندای مسجد  •  مسجد امام سجاد علیه السلام', W / 2, H - 70)
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

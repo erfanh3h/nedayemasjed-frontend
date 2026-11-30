@@ -7,6 +7,7 @@ import PersianDatePicker from './PersianDatePicker.vue'
 import { appStore } from '../stores/appStore'
 import type { EventItem, EventRegistrationItem, PaymentItem } from '../types'
 import { formatToman, resolveMediaUrl } from '../utils/format'
+import { jalaliToGregorian, parseDateStringToJalali } from '../utils/jalali'
 
 const props = defineProps<{
   event: EventItem
@@ -40,6 +41,22 @@ const submitting = ref(false)
 const resultReg = ref<EventRegistrationItem | null>(null)
 const resultPayment = ref<PaymentItem | null>(null)
 const resultMessage = ref('')
+
+
+const isDeadlinePassed = computed(() => {
+  if (props.event.is_registration_expired) return true
+  const raw = (props.event.registration_deadline || '').trim()
+  if (!raw) return false
+  const parsed = parseDateStringToJalali(raw)
+  if (!parsed) return false
+  const { gy, gm, gd } = jalaliToGregorian(parsed.jy, parsed.jm, parsed.jd)
+  const hh = parsed.hour !== undefined ? parsed.hour : 23
+  const mm = parsed.minute !== undefined ? parsed.minute : 59
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const isoIran = `${gy}-${pad(gm)}-${pad(gd)}T${pad(hh)}:${pad(mm)}:59+03:30`
+  const deadlineMs = Date.parse(isoIran)
+  return Number.isFinite(deadlineMs) && Date.now() > deadlineMs
+})
 
 const cardNumber = computed(() => appStore.settings?.features?.card_number || '6037997750024359')
 const formattedCard = computed(() => cardNumber.value.replace(/(\d{4})(?=\d)/g, '$1-'))
@@ -147,7 +164,19 @@ async function handleSubmit() {
   <div class="card sticky-card">
     <h3 class="form-title">{{ event.action_label || 'ثبت‌نام در رویداد' }}</h3>
 
-    <div v-if="resultReg" class="success-box">
+    <div v-if="event.registration_deadline && !isDeadlinePassed" class="deadline-pill">
+      <span>مهلت ثبت‌نام:</span>
+      <strong class="tabular">{{ event.registration_deadline }}</strong>
+    </div>
+
+    <div v-if="isDeadlinePassed || event.status === 'closed'" class="closed-box">
+      <strong>{{ isDeadlinePassed ? 'مهلت ثبت‌نام این رویداد به پایان رسیده است' : 'ثبت‌نام این رویداد بسته شده است' }}</strong>
+      <p v-if="event.registration_deadline" class="muted small" style="margin: 6px 0 0">
+        آخرین مهلت ثبت‌نام: {{ event.registration_deadline }}
+      </p>
+    </div>
+
+    <div v-else-if="resultReg" class="success-box">
       <CheckCircle2 :size="28" />
       <div style="flex: 1">
         <strong>{{ resultMessage || 'ثبت‌نام شما با موفقیت ثبت شد' }}</strong>
@@ -389,4 +418,25 @@ async function handleSubmit() {
 .mini-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
 .check-row { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .warn-box { padding: 12px; border-radius: 10px; background: var(--bg-subtle); color: var(--text-muted); }
+.deadline-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  border: 1px solid rgba(15, 118, 110, 0.2);
+  color: var(--primary);
+  font-size: 0.86rem;
+  margin-bottom: 14px;
+}
+.closed-box {
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  text-align: center;
+  color: var(--text-primary);
+}
 </style>

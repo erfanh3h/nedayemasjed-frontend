@@ -1,6 +1,7 @@
 import type {
   BasijProgramItem,
   CampaignItem,
+  CategoryItem,
   DevotionalTextItem,
   EventItem,
   EventRegistrationItem,
@@ -97,6 +98,11 @@ export class PublicApi {
     return this.request(`/api/public/posts/${encodeURIComponent(slugOrId)}`, {
       headers: { 'X-Visitor-Id': getVisitorId() },
     })
+  }
+
+  static getCategories(scope?: 'news' | 'events' | 'charity'): Promise<{ items?: CategoryItem[]; news?: CategoryItem[]; events?: CategoryItem[]; charity?: CategoryItem[] }> {
+    const suffix = scope ? `?scope=${encodeURIComponent(scope)}` : ''
+    return this.request(`/api/public/categories${suffix}`)
   }
 
   static getEvents(params?: string | { category?: string; from_date?: string; to_date?: string }): Promise<{ items: EventItem[] }> {

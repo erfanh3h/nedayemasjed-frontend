@@ -641,14 +641,16 @@ onMounted(loadReport)
                 <span class="meta-cat">{{ c.category }}</span>
                 <h3>{{ c.title }}</h3>
               </div>
-              <strong class="pct-pill tabular">{{ toPersianDigits(c.progress_percent) }}٪</strong>
+              <strong v-if="(c as any).is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0" class="pct-pill">بدون سقف</strong>
+              <strong v-else class="pct-pill tabular">{{ toPersianDigits(c.progress_percent) }}٪</strong>
             </div>
-            <div class="progress-track">
+            <div v-if="!((c as any).is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0)" class="progress-track">
               <div class="progress-fill" :style="{ width: `${Math.min(100, c.progress_percent)}%` }" />
             </div>
             <div class="camp-prog-nums tabular">
               <span>جمع‌آوری‌شده: <strong>{{ formatToman(c.collected_amount_toman) }}</strong></span>
-              <span v-if="c.goal_amount_toman > 0" class="muted">هدف: {{ formatToman(c.goal_amount_toman) }}</span>
+              <span v-if="c.goal_amount_toman > 0 && !(c as any).is_unlimited" class="muted">هدف: {{ formatToman(c.goal_amount_toman) }}</span>
+              <span v-else class="muted">نذر و هدیه آزاد</span>
             </div>
           </div>
         </div>
