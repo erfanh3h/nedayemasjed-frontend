@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Calendar, Clock, Shield, User, Users } from 'lucide-vue-next'
 import ProgramEnrollModal from '../components/ProgramEnrollModal.vue'
+import PaginationBar from '../components/PaginationBar.vue'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import type { BasijProgramItem, EventItem } from '../types'
@@ -18,9 +19,22 @@ const selectedCategory = ref('')
 const activeProgram = ref<BasijProgramItem | null>(null)
 
 const categories = computed(() => Array.from(new Set(programs.value.map((p) => p.category))))
+const progPage = ref(1)
+const PROG_PAGE_SIZE = 6
+const eventPage = ref(1)
+const EVENT_PAGE_SIZE = 4
 const filteredPrograms = computed(() =>
   selectedCategory.value ? programs.value.filter((p) => p.category === selectedCategory.value) : programs.value,
 )
+const paginatedPrograms = computed(() => {
+  const start = (progPage.value - 1) * PROG_PAGE_SIZE
+  return filteredPrograms.value.slice(start, start + PROG_PAGE_SIZE)
+})
+const paginatedEvents = computed(() => {
+  const start = (eventPage.value - 1) * EVENT_PAGE_SIZE
+  return events.value.slice(start, start + EVENT_PAGE_SIZE)
+})
+watch(selectedCategory, () => { progPage.value = 1 })
 
 onMounted(async () => {
   try {
@@ -71,7 +85,7 @@ onMounted(async () => {
     </div>
 
     <div v-else class="grid grid-3">
-      <div v-for="p in filteredPrograms" :key="p.id" class="card card-interactive prog-card">
+      <div v-for="p in paginatedPrograms" :key="p.id" class="card card-interactive prog-card">
         <img v-if="p.cover_image_url" :src="resolveMediaUrl(p.cover_image_url)" :alt="p.title" class="thumb" />
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
           <span class="badge">{{ p.category }}</span>
@@ -80,6 +94,7 @@ onMounted(async () => {
         <h3 style="margin: 4px 0">{{ p.title }}</h3>
         <p class="muted">{{ p.description }}</p>
         <div class="prog-meta">
+          <span v-if="p.event_date"><Calendar :size="14" /> {{ p.event_date }}</span>
           <span v-if="p.schedule"><Clock :size="14" /> {{ p.schedule }}</span>
           <span v-if="p.coordinator_name"><User :size="14" /> {{ p.coordinator_name }}</span>
         </div>
@@ -93,10 +108,17 @@ onMounted(async () => {
       </div>
     </div>
 
+    <PaginationBar
+      v-if="!loading && filteredPrograms.length > 0"
+      v-model:page="progPage"
+      :total-items="filteredPrograms.length"
+      :page-size="PROG_PAGE_SIZE"
+    />
+
     <div v-if="events.length" style="margin-top: 34px">
       <h2 class="section-title" style="margin-bottom: 16px">رویدادهای پایگاه مقاومت بسیج</h2>
       <div class="grid grid-2">
-        <RouterLink v-for="evt in events" :key="evt.id" :to="`/events/${evt.slug}`" class="card card-interactive evt-mini">
+        <RouterLink v-for="evt in paginatedEvents" :key="evt.id" :to="`/events/${evt.slug}`" class="card card-interactive evt-mini">
           <h3 style="margin: 0">{{ evt.title }}</h3>
           <p class="muted">{{ evt.summary }}</p>
           <div class="prog-meta">
@@ -105,6 +127,13 @@ onMounted(async () => {
           </div>
         </RouterLink>
       </div>
+
+      <PaginationBar
+        v-if="events.length > 0"
+        v-model:page="eventPage"
+        :total-items="events.length"
+        :page-size="EVENT_PAGE_SIZE"
+      />
     </div>
 
     <div v-else-if="!loading && !filteredPrograms.length" class="card" style="margin-top: 20px; text-align: center; padding: 28px">

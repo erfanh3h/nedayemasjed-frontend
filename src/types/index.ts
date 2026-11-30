@@ -208,6 +208,7 @@ export interface EventItem {
   location: string
   start_at: string
   end_at: string
+  registration_deadline?: string
   capacity: number
   registered_count: number
   requires_auth: boolean
@@ -309,6 +310,7 @@ export interface YouthProgramItem {
   title: string
   category: string
   description: string
+  event_date?: string
   schedule: string
   mentor_name: string
   badge: string
@@ -323,6 +325,7 @@ export interface BasijProgramItem {
   title: string
   category: string
   description: string
+  event_date?: string
   schedule: string
   coordinator_name: string
   badge: string
@@ -502,5 +505,7 @@ export interface SubmissionItem {
   message: string
   status: string
   admin_note: string
+  is_read?: boolean
+  read_at?: string
   created_at: string
 }

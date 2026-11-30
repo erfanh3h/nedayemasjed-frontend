@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch, computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Newspaper, Paperclip, Search, X } from 'lucide-vue-next'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
+import PaginationBar from '../components/PaginationBar.vue'
 import { PublicApi } from '../services/api'
 import type { PostItem } from '../types'
 import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
@@ -10,6 +11,13 @@ import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } 
 defineOptions({ name: 'NewsListView' })
 
 const posts = ref<PostItem[]>([])
+const currentPage = ref(1)
+const PAGE_SIZE = 9
+const paginatedPosts = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return posts.value.slice(start, start + PAGE_SIZE)
+})
+watch(posts, () => { currentPage.value = 1 })
 const loading = ref(true)
 const search = ref('')
 const category = ref('')
@@ -120,7 +128,7 @@ onMounted(loadPosts)
     </div>
 
     <div v-else class="grid grid-3" style="margin-top: 22px">
-      <RouterLink v-for="post in posts" :key="post.id" :to="`/news/${post.slug}`" class="card card-interactive post-item">
+      <RouterLink v-for="post in paginatedPosts" :key="post.id" :to="`/news/${post.slug}`" class="card card-interactive post-item">
         <img v-if="postThumbUrl(post)" :src="postThumbUrl(post)" :alt="post.title" class="thumb" />
         <div v-else class="thumb-placeholder">
           <Newspaper :size="22" />
@@ -144,6 +152,13 @@ onMounted(loadPosts)
         </div>
       </RouterLink>
     </div>
+    <PaginationBar
+      v-if="!loading && posts.length > 0"
+      v-model:page="currentPage"
+      :total-items="posts.length"
+      :page-size="PAGE_SIZE"
+      scroll-on-change
+    />
   </div>
 </template>
 

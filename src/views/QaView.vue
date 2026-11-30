@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import PaginationBar from '../components/PaginationBar.vue'
 import { HelpCircle, Send } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
@@ -8,6 +9,12 @@ import type { FaqItem } from '../types'
 defineOptions({ name: 'QaView' })
 
 const faqs = ref<FaqItem[]>([])
+const currentPage = ref(1)
+const PAGE_SIZE = 6
+const paginatedFaqs = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return faqs.value.slice(start, start + PAGE_SIZE)
+})
 const loading = ref(true)
 const question = ref('')
 const category = ref('احکام و معارف')
@@ -58,7 +65,7 @@ onMounted(loadFaqs)
       <div class="faq-list">
         <div v-if="loading" class="skeleton" style="height: 220px" />
         <div v-else-if="faqs.length === 0" class="card empty-state">هنوز پرسشی منتشر نشده است.</div>
-        <div v-else v-for="f in faqs" :key="f.id" class="card">
+        <div v-else v-for="f in paginatedFaqs" :key="f.id" class="card">
           <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px">
             <HelpCircle :size="17" color="var(--primary)" />
             <span class="badge">{{ f.category }}</span>
@@ -66,6 +73,12 @@ onMounted(loadFaqs)
           <h3 style="margin: 0 0 8px; font-size: 1.05rem">{{ f.question }}</h3>
           <p class="muted" style="white-space: pre-line; margin: 0">{{ f.answer }}</p>
         </div>
+        <PaginationBar
+          v-if="!loading && faqs.length > 0"
+          v-model:page="currentPage"
+          :total-items="faqs.length"
+          :page-size="PAGE_SIZE"
+        />
       </div>
 
       <div class="card ask-card">

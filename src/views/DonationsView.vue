@@ -12,6 +12,7 @@ import {
   Upload,
   UserCheck,
 } from 'lucide-vue-next'
+import PaginationBar from '../components/PaginationBar.vue'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
@@ -26,6 +27,10 @@ const campaigns = ref<CampaignItem[]>([])
 const recentDonations = ref<Array<{ id: string; target_title: string; amount_toman: number; verified_at: string }>>([])
 const selectedCampaignId = ref('')
 const selectedCategory = ref('')
+const campaignPage = ref(1)
+const CAMPAIGNS_PER_PAGE = 4
+const recentPage = ref(1)
+const RECENT_PER_PAGE = 5
 const amount = ref(100000)
 const guestName = ref('')
 const guestMobile = ref('')
@@ -54,11 +59,25 @@ const filteredCampaigns = computed(() => {
   return campaigns.value.filter((c) => c.category === selectedCategory.value)
 })
 
+const paginatedCampaigns = computed(() => {
+  const start = (campaignPage.value - 1) * CAMPAIGNS_PER_PAGE
+  return filteredCampaigns.value.slice(start, start + CAMPAIGNS_PER_PAGE)
+})
+
+const paginatedRecentDonations = computed(() => {
+  const start = (recentPage.value - 1) * RECENT_PER_PAGE
+  return recentDonations.value.slice(start, start + RECENT_PER_PAGE)
+})
+
+watch(selectedCategory, () => {
+  campaignPage.value = 1
+})
+
 const selectedCampaign = computed(
   () => filteredCampaigns.value.find((c) => c.id === selectedCampaignId.value) || filteredCampaigns.value[0] || null,
 )
 
-const cardNumber = computed(() => appStore.settings?.features?.card_number || '6037-9975-9910-2040')
+const cardNumber = computed(() => appStore.settings?.features?.card_number || '6037997750024359')
 const formattedCard = computed(() => {
   const digits = cardNumber.value.replace(/\D/g, '')
   return digits.length === 16 ? digits.replace(/(\d{4})(?=\d)/g, '$1 - ') : cardNumber.value
@@ -239,7 +258,7 @@ onMounted(loadData)
     <div class="donations-layout">
       <div class="campaigns-col">
         <div
-          v-for="camp in filteredCampaigns"
+          v-for="camp in paginatedCampaigns"
           :key="camp.id"
           class="card card-interactive camp-box"
           :class="{ active: selectedCampaign?.id === camp.id }"
@@ -267,6 +286,12 @@ onMounted(loadData)
           </div>
         </div>
 
+        <PaginationBar
+          v-model:page="campaignPage"
+          :total-items="filteredCampaigns.length"
+          :page-size="CAMPAIGNS_PER_PAGE"
+        />
+
         <div class="card" style="margin-top: 8px">
           <div class="recent-head">
             <h3 style="margin: 0">تازه‌ترین مشارکت‌های تاییدشده</h3>
@@ -277,7 +302,7 @@ onMounted(loadData)
           </div>
           <div v-if="recentDonations.length === 0" class="muted">هنوز مشارکتی ثبت نشده است.</div>
           <div v-else class="donor-list">
-            <div v-for="d in recentDonations" :key="d.id" class="donor-row">
+            <div v-for="d in paginatedRecentDonations" :key="d.id" class="donor-row">
               <div class="donor-info">
                 <div class="contrib-icon" aria-hidden="true">
                   <HeartHandshake :size="17" />
@@ -290,6 +315,11 @@ onMounted(loadData)
               <span class="badge badge-success tabular">{{ formatToman(d.amount_toman) }}</span>
             </div>
           </div>
+          <PaginationBar
+            v-model:page="recentPage"
+            :total-items="recentDonations.length"
+            :page-size="RECENT_PER_PAGE"
+          />
         </div>
       </div>
 
@@ -405,7 +435,7 @@ onMounted(loadData)
                 <Copy :size="13" /> کپی شماره کارت
               </button>
             </div>
-            <div class="muted small">به نام: {{ appStore.settings?.features?.card_holder_name || 'پایگاه فرهنگی ندای مسجد' }}</div>
+            <div class="muted small">به نام: {{ appStore.settings?.features?.card_holder_name || 'مسجد امام سجاد علیه السلام' }}</div>
             <label class="receipt-upload">
               <Upload :size="16" />
               <span>تصویر فیش واریزی را انتخاب کنید *</span>

@@ -309,6 +309,14 @@ export class PublicApi {
     return this.request('/api/auth/me/payments')
   }
 
+  static getMyMessages(): Promise<{ items: SubmissionItem[]; unread_count: number }> {
+    return this.request('/api/auth/me/messages')
+  }
+
+  static markMessageRead(messageId: string): Promise<{ ok: boolean; id: string }> {
+    return this.request(`/api/auth/me/messages/${encodeURIComponent(messageId)}/read`, { method: 'POST' })
+  }
+
   static getMySubmissions(): Promise<{ items: SubmissionItem[] }> {
     return this.request('/api/auth/me/submissions')
   }

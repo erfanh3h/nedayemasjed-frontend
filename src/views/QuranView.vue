@@ -12,20 +12,33 @@ import {
   Heart,
   RotateCcw,
   Search,
+  Briefcase,
+  Compass,
+  HeartHandshake,
+  Scale,
   Sparkles,
 } from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
+import {
+  ESTEKHAREH_DUA,
+  ESTEKHAREH_PAGES,
+  ESTEKHAREH_STEPS,
+  getEstekharehByPage,
+  pickRandomEstekhareh,
+  type EstekharehEntry,
+  type EstekharehLevel,
+} from '../data/estekhareh'
 import { KHATM_DUA_VERSES, KHATM_ETIQUETTE, KHATM_HADITHS, QURAN_JUZ_LIST } from '../data/khatmQuran'
 import { SAHIFA_CATEGORIES, SAHIFA_DUAS } from '../data/sahifaSajjadiya'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type { DevotionalTextItem, KhatmSummary, QuranSurahDetail, QuranSurahMeta } from '../types'
 import { formatJalaliDate, formatNumberFa } from '../utils/format'
-import { toPersianDigits } from '../utils/jalali'
+import { toPersianDigits, formatJalaliRtlDate } from '../utils/jalali'
 
 defineOptions({ name: 'QuranView' })
 
-type HubTab = 'quran' | 'sahifa' | 'khatm' | 'salavat'
+type HubTab = 'quran' | 'estekhareh' | 'sahifa' | 'khatm' | 'salavat'
 
 const activeTab = ref<HubTab>('quran')
 
@@ -157,6 +170,101 @@ async function jumpToJuzRecitation(startSurah: number) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+// Estekhareh with Quran (complete 302 odd pages — Aviny standard)
+const ESTEKHAREH_HISTORY_KEY = 'nedayemasjed_estekhareh_history_v1'
+interface EstekharehRecord {
+  page: number
+  surah: string
+  ayah: number
+  result: string
+  level: EstekharehLevel
+  niyyat: string
+  dateLabel: string
+}
+const estekharehNiyyat = ref('')
+const estekharehResult = ref<EstekharehEntry | null>(null)
+const estekharehOpening = ref(false)
+const estekharehLookupPage = ref('')
+const estekharehHistory = ref<EstekharehRecord[]>([])
+
+function loadEstekharehHistory() {
+  try {
+    const raw = localStorage.getItem(ESTEKHAREH_HISTORY_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) estekharehHistory.value = parsed.slice(0, 6)
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function saveEstekharehRecord(entry: EstekharehEntry, niyyat: string) {
+  const rec: EstekharehRecord = {
+    page: entry.page,
+    surah: entry.surah,
+    ayah: entry.ayah,
+    result: entry.result,
+    level: entry.level,
+    niyyat: niyyat.trim(),
+    dateLabel: formatJalaliRtlDate(new Date(), { withWeekday: false, useIranTz: true }),
+  }
+  estekharehHistory.value = [rec, ...estekharehHistory.value].slice(0, 6)
+  try {
+    localStorage.setItem(ESTEKHAREH_HISTORY_KEY, JSON.stringify(estekharehHistory.value))
+  } catch {
+    // ignore
+  }
+}
+
+function performEstekhareh() {
+  if (estekharehOpening.value) return
+  estekharehOpening.value = true
+  window.setTimeout(() => {
+    const chosen = pickRandomEstekhareh()
+    estekharehResult.value = chosen
+    saveEstekharehRecord(chosen, estekharehNiyyat.value)
+    estekharehOpening.value = false
+  }, 420)
+}
+
+function lookupEstekharehByPage() {
+  const rawStr = String(estekharehLookupPage.value ?? '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  const num = Number(rawStr.replace(/[^\d]/g, ''))
+  if (!num || num < 1 || num > 604) {
+    appStore.toast('لطفاً شماره صفحه معتبر بین ۱ تا ۶۰۳ وارد کنید.', 'error')
+    return
+  }
+  const found = getEstekharehByPage(num)
+  if (!found) {
+    appStore.toast('صفحه مورد نظر یافت نشد.', 'error')
+    return
+  }
+  estekharehResult.value = found
+}
+
+function openHistoryEstekhareh(page: number) {
+  const found = getEstekharehByPage(page)
+  if (found) estekharehResult.value = found
+}
+
+function verdictToneClass(level: EstekharehLevel): string {
+  return `verdict-${level}`
+}
+
+function verdictToneLabel(level: EstekharehLevel): string {
+  const map: Record<EstekharehLevel, string> = {
+    very_good: 'بسیار خوب',
+    good: 'خوب',
+    neutral: 'میانه / مشروط',
+    bad: 'بد',
+    very_bad: 'بسیار بد / ترک شود',
+  }
+  return map[level]
+}
+
 // Tasbih Hazrat Zahra (34 - 33 - 33) & Global Salavat Counter (124,000 goal with auto-reset)
 const tasbihCount = ref(0)
 const personalSalavat = ref(0)
@@ -184,6 +292,11 @@ const tabMeta = computed(() => {
       title: 'قرآن کریم (متن عربی + ترجمه فارسی)',
       subtitle: 'انتخاب تمام ۱۱۴ سوره همراه با صوت تلاوت و تنظیم اندازه خط',
       badge: 'وحی الهی',
+    },
+    estekhareh: {
+      title: 'استخاره آنلاین با قرآن کریم (کامل ۳۰۲ صفحه فرد)',
+      subtitle: 'بر پایه تفسیر کامل تمام ۳۰۲ صفحه فرد قرآن کریم شامل نتیجه کلی، ازدواج، معامله همراه با متن عربی و ترجمه آیه',
+      badge: 'استخاره قرآنی',
     },
     sahifa: {
       title: 'صحیفه سجادیه کامل (۵۴ دعای امام سجاد ع)',
@@ -250,6 +363,7 @@ async function loadExtraSahifa() {
 }
 
 onMounted(async () => {
+  loadEstekharehHistory()
   const [surahRes, zikrRes] = await Promise.all([
     PublicApi.getQuranSurahs().catch(() => ({ items: [] })),
     PublicApi.getZikr().catch(() => ({ count: 0, goal: 124000, completed_cycles: 0, total_all_time: 0 })),
@@ -268,7 +382,7 @@ onMounted(async () => {
   <div class="container section">
     <div class="section-header">
       <div>
-        <h1 class="section-title">قرآن کریم، صحیفه سجادیه، ختم قرآن و ذکر</h1>
+        <h1 class="section-title">قرآن کریم، استخاره، صحیفه سجادیه و ختم قرآن</h1>
         <p class="section-subtitle">همراه معنوی جامع برای تلاوت قرآن، مطالعه ۵۴ دعای صحیفه سجادیه و برنامه‌ریزی ختم قرآن</p>
       </div>
       <ShareBar title="قرآن کریم، صحیفه سجادیه و ختم قرآن — ندای مسجد" />
@@ -279,6 +393,10 @@ onMounted(async () => {
       <button type="button" class="hub-tab" :class="{ active: activeTab === 'quran' }" @click="activeTab = 'quran'">
         <BookOpen :size="17" />
         <span>قرآن کریم</span>
+      </button>
+      <button type="button" class="hub-tab" :class="{ active: activeTab === 'estekhareh' }" @click="activeTab = 'estekhareh'">
+        <Compass :size="17" />
+        <span>استخاره با قرآن</span>
       </button>
       <button type="button" class="hub-tab" :class="{ active: activeTab === 'sahifa' }" @click="activeTab = 'sahifa'">
         <BookHeart :size="17" />
@@ -298,7 +416,10 @@ onMounted(async () => {
     <div class="card tab-banner">
       <div class="tab-banner-head">
         <span class="badge badge-accent">{{ tabMeta.badge }}</span>
-        <span v-if="activeTab === 'sahifa'" class="muted small">
+        <span v-if="activeTab === 'estekhareh'" class="muted small tabular">
+          بانک کامل {{ toPersianDigits(ESTEKHAREH_PAGES.length) }} صفحه فرد قرآن (۱ تا ۶۰۳)
+        </span>
+        <span v-else-if="activeTab === 'sahifa'" class="muted small">
           {{ toPersianDigits(filteredSahifaDuas.length) }} از ۵۴ دعا
         </span>
         <span v-else-if="activeTab === 'khatm'" class="muted small">
@@ -361,6 +482,164 @@ onMounted(async () => {
             <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">{{ ayah.arabic }}</p>
             <p class="ayah-fa">{{ ayah.translation }}</p>
           </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- TAB 2: ESTEKHAREH WITH QURAN (ALL 302 ODD PAGES — AVINY COMPLETE STANDARD) -->
+    <template v-else-if="activeTab === 'estekhareh'">
+      <div class="estekhareh-top-grid">
+        <div class="card estekhareh-action-card">
+          <div class="bismillah-estekhareh">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</div>
+          <div class="dua-quote-box">
+            <p class="dua-quote-ar">{{ ESTEKHAREH_DUA.arabic }}</p>
+            <p class="muted small" style="line-height: 1.8">{{ ESTEKHAREH_DUA.persian }}</p>
+          </div>
+
+          <div class="field" style="width: 100%; text-align: right">
+            <label for="estekhareh-niyyat">نیت استخاره (اختیاری — فقط نزد خودتان می‌ماند)</label>
+            <input
+              id="estekhareh-niyyat"
+              v-model="estekharehNiyyat"
+              class="input"
+              placeholder="نیت خود را با حضور قلب در ذهن بیاورید یا بنویسید..."
+            />
+          </div>
+
+          <div class="estekhareh-cta-row">
+            <button
+              type="button"
+              class="btn btn-primary estekhareh-main-btn"
+              :disabled="estekharehOpening"
+              @click="performEstekhareh"
+            >
+              <Compass :size="18" />
+              <span>{{ estekharehOpening ? 'در حال گشودن مصحف شریف...' : estekharehResult ? 'انجام استخاره جدید' : 'انجام استخاره با قرآن کریم' }}</span>
+            </button>
+          </div>
+
+          <div class="page-lookup-bar">
+            <span class="muted small">یا مشاهده مستقیم بر اساس شماره صفحه فرد مصحف (۱ تا ۶۰۳):</span>
+            <div class="lookup-controls">
+              <input
+                v-model="estekharehLookupPage"
+                type="number"
+                min="1"
+                max="603"
+                class="input lookup-input"
+                dir="ltr"
+                placeholder="مثلاً 297"
+                @keyup.enter="lookupEstekharehByPage"
+              />
+              <button type="button" class="btn btn-outline btn-sm" @click="lookupEstekharehByPage">
+                مشاهده صفحه
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card estekhareh-guide-card">
+          <h3 style="margin-top: 0">آداب و شرایط استخاره با قرآن</h3>
+          <div class="etiquette-list">
+            <div v-for="st in ESTEKHAREH_STEPS" :key="st.step" class="etiquette-item">
+              <span class="et-num">{{ toPersianDigits(st.step) }}</span>
+              <div>
+                <strong>{{ st.title }}</strong>
+                <p class="muted small" style="margin-top: 4px; line-height: 1.75">{{ st.text }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Estekhareh Result Sheet -->
+      <article v-if="estekharehResult" class="card estekhareh-result-card">
+        <div class="verdict-banner" :class="verdictToneClass(estekharehResult.level)">
+          <div class="verdict-main">
+            <span class="verdict-kicker">نتیجه استخاره</span>
+            <h2 class="verdict-title">{{ estekharehResult.result }}</h2>
+          </div>
+          <div class="verdict-meta-chips">
+            <span class="verdict-chip">{{ verdictToneLabel(estekharehResult.level) }}</span>
+            <span class="verdict-chip tabular">صفحه {{ toPersianDigits(estekharehResult.page) }}</span>
+            <span class="verdict-chip tabular">جزء {{ toPersianDigits(estekharehResult.juz) }}</span>
+            <span class="verdict-chip">سوره {{ estekharehResult.surah }} — آیه {{ toPersianDigits(estekharehResult.ayah) }}</span>
+          </div>
+        </div>
+
+        <!-- Quranic Ayah Block -->
+        <div class="estekhareh-ayah-box">
+          <div class="estekhareh-ayah-head">
+            <div>
+              <strong class="surah-mini-ar">{{ estekharehResult.surahAr || `سوره ${estekharehResult.surah}` }}</strong>
+              <span class="muted small"> • سوره {{ estekharehResult.surah }}، آیه {{ toPersianDigits(estekharehResult.ayah) }}</span>
+            </div>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              @click="jumpToJuzRecitation(estekharehResult.surahNumber)"
+            >
+              <BookOpen :size="14" />
+              <span>مطالعه کامل این سوره در قرآن</span>
+            </button>
+          </div>
+          <p class="ayah-ar" style="font-size: 25px; margin-top: 12px">{{ estekharehResult.arabic }}</p>
+          <p class="ayah-fa">{{ estekharehResult.translation }}</p>
+        </div>
+
+        <!-- 3 Aviny Interpretation Cards: General, Marriage, Business -->
+        <div class="interpretation-grid">
+          <div class="interp-card">
+            <div class="interp-head">
+              <Scale :size="18" color="var(--primary)" />
+              <h3>نتیجه کلی</h3>
+            </div>
+            <p>{{ estekharehResult.general }}</p>
+          </div>
+
+          <div class="interp-card">
+            <div class="interp-head">
+              <HeartHandshake :size="18" color="var(--accent)" />
+              <h3>نتیجه ازدواج</h3>
+            </div>
+            <p>{{ estekharehResult.marriage }}</p>
+          </div>
+
+          <div class="interp-card">
+            <div class="interp-head">
+              <Briefcase :size="18" color="var(--primary)" />
+              <h3>نتیجه معامله و کار</h3>
+            </div>
+            <p>{{ estekharehResult.business }}</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- Recent Personal Estekhareh History -->
+      <div v-if="estekharehHistory.length" class="card" style="margin-top: 18px">
+        <div class="khatm-card-head" style="margin-bottom: 12px">
+          <div>
+            <h3 style="margin: 0">استخاره‌های اخیر شما</h3>
+            <p class="muted small">صرفاً روی مرورگر شخصی شما ذخیره می‌شود</p>
+          </div>
+        </div>
+        <div class="history-grid">
+          <button
+            v-for="(h, idx) in estekharehHistory"
+            :key="`${h.page}-${idx}`"
+            type="button"
+            class="history-item"
+            @click="openHistoryEstekhareh(h.page)"
+          >
+            <div class="history-top">
+              <strong>سوره {{ h.surah }} — آیه {{ toPersianDigits(h.ayah) }}</strong>
+              <span class="verdict-mini" :class="verdictToneClass(h.level)">{{ h.result }}</span>
+            </div>
+            <div class="muted small tabular">
+              صفحه {{ toPersianDigits(h.page) }} • {{ h.dateLabel }}
+              <template v-if="h.niyyat"> • {{ h.niyyat }}</template>
+            </div>
+          </button>
         </div>
       </div>
     </template>
@@ -1387,5 +1666,225 @@ onMounted(async () => {
 .juz-card.covered {
   border-color: rgba(16, 185, 129, 0.45);
   background: rgba(16, 185, 129, 0.05);
+}
+
+/* Estekhareh with Quran styles */
+.estekhareh-top-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+@media (max-width: 900px) {
+  .estekhareh-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.estekhareh-action-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 24px;
+}
+.bismillah-estekhareh {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: 1.7rem;
+  color: var(--primary);
+}
+.dua-quote-box {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+.dua-quote-ar {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: 1.3rem;
+  line-height: 2.1;
+  color: var(--text-main);
+  margin: 0 0 6px;
+}
+.estekhareh-cta-row {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.estekhareh-main-btn {
+  min-width: 240px;
+  min-height: 46px;
+  font-size: 0.96rem;
+}
+.page-lookup-bar {
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.lookup-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lookup-input {
+  width: 110px;
+  text-align: center;
+}
+.estekhareh-result-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+}
+.verdict-banner {
+  padding: 18px 20px;
+  border-radius: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.verdict-very_good,
+.verdict-good {
+  background: color-mix(in srgb, #059669 13%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, #059669 35%, transparent);
+  color: #065f46;
+}
+[data-theme='dark'] .verdict-very_good,
+[data-theme='dark'] .verdict-good {
+  color: #6ee7b7;
+}
+.verdict-neutral {
+  background: color-mix(in srgb, #d97706 14%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, #d97706 38%, transparent);
+  color: #92400e;
+}
+[data-theme='dark'] .verdict-neutral {
+  color: #fcd34d;
+}
+.verdict-bad,
+.verdict-very_bad {
+  background: color-mix(in srgb, #dc2626 12%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, #dc2626 35%, transparent);
+  color: #991b1b;
+}
+[data-theme='dark'] .verdict-bad,
+[data-theme='dark'] .verdict-very_bad {
+  color: #fca5a5;
+}
+.verdict-kicker {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+.verdict-title {
+  margin: 2px 0 0;
+  font-size: 1.5rem;
+}
+.verdict-meta-chips {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.verdict-chip {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-card) 76%, transparent);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.estekhareh-ayah-box {
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+.estekhareh-ayah-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.surah-mini-ar {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: 1.25rem;
+  color: var(--primary);
+}
+.interpretation-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 860px) {
+  .interpretation-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.interp-card {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.interp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.interp-head h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+.interp-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.85;
+  color: var(--text-main);
+}
+.history-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.history-item {
+  text-align: right;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.14s ease;
+}
+.history-item:hover {
+  border-color: var(--primary);
+}
+.history-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+.verdict-mini {
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 0.74rem;
+  font-weight: 700;
 }
 </style>

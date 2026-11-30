@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch, computed } from 'vue'
 import { Download, FileText, Film, Image as ImageIcon, Maximize2, Music, X } from 'lucide-vue-next'
+import PaginationBar from '../components/PaginationBar.vue'
 import { PublicApi } from '../services/api'
 import type { MediaItem } from '../types'
 import { formatJalaliDate, mediaCategoryLabel, mediaTypeLabel, resolveMediaUrl } from '../utils/format'
@@ -8,6 +9,13 @@ import { formatJalaliDate, mediaCategoryLabel, mediaTypeLabel, resolveMediaUrl }
 defineOptions({ name: 'MediaGalleryView' })
 
 const items = ref<MediaItem[]>([])
+const currentPage = ref(1)
+const PAGE_SIZE = 9
+const paginatedItems = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return items.value.slice(start, start + PAGE_SIZE)
+})
+watch(items, () => { currentPage.value = 1 })
 const loading = ref(true)
 const mediaType = ref('')
 const categoryFilter = ref('')
@@ -90,7 +98,7 @@ onMounted(loadMedia)
     </div>
     <div v-else-if="items.length === 0" class="card empty-state">هنوز فایل رسانه‌ای در این بخش منتشر نشده است.</div>
     <div v-else class="grid grid-3">
-      <div v-for="m in items" :key="m.id" class="card card-interactive media-card">
+      <div v-for="m in paginatedItems" :key="m.id" class="card card-interactive media-card">
         <div v-if="m.media_type === 'image'" class="img-wrap" @click="lightboxItem = m">
           <img :src="resolveMediaUrl(m.url)" :alt="m.title" class="media-img" />
           <span class="zoom-badge"><Maximize2 :size="14" /></span>
@@ -130,6 +138,13 @@ onMounted(loadMedia)
         <div class="lightbox-caption">{{ lightboxItem.title }}</div>
       </div>
     </div>
+    <PaginationBar
+      v-if="!loading && items.length > 0"
+      v-model:page="currentPage"
+      :total-items="items.length"
+      :page-size="PAGE_SIZE"
+      scroll-on-change
+    />
   </div>
 </template>
 

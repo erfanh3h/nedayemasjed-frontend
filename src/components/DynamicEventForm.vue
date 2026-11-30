@@ -309,7 +309,7 @@ async function handleSubmit() {
               <Copy :size="13" /> کپی
             </button>
           </div>
-          <div class="muted" style="font-size: 0.8rem">به نام: {{ appStore.settings?.features?.card_holder_name || 'پایگاه فرهنگی ندای مسجد' }}</div>
+          <div class="muted" style="font-size: 0.8rem">به نام: {{ appStore.settings?.features?.card_holder_name || 'مسجد امام سجاد علیه السلام' }}</div>
           <label class="receipt-label">
             <Upload :size="15" />
             <span>آپلود تصویر فیش واریزی *</span>

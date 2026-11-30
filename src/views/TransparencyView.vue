@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-vue-next'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
+import PaginationBar from '../components/PaginationBar.vue'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import type { TransparencyReport } from '../types'
@@ -31,6 +32,12 @@ const fromDate = ref('')
 const toDate = ref('')
 const activeMonthIndex = ref<number | null>(null)
 const trendMode = ref<'monthly' | 'cumulative'>('monthly')
+const campPage = ref(1)
+const CAMP_PAGE_SIZE = 6
+const paginatedCampaigns = computed(() => {
+  const start = (campPage.value - 1) * CAMP_PAGE_SIZE
+  return (report.value.campaigns || []).slice(start, start + CAMP_PAGE_SIZE)
+})
 
 const report = ref<TransparencyReport>({
   summary: {
@@ -628,7 +635,7 @@ onMounted(loadReport)
 
         <div v-if="report.campaigns.length === 0" class="empty-chart">پویش فعالی ثبت نشده است.</div>
         <div v-else class="camp-progress-grid">
-          <div v-for="c in report.campaigns" :key="c.id" class="camp-prog-item">
+          <div v-for="c in paginatedCampaigns" :key="c.id" class="camp-prog-item">
             <div class="camp-prog-top">
               <div>
                 <span class="meta-cat">{{ c.category }}</span>
@@ -645,6 +652,13 @@ onMounted(loadReport)
             </div>
           </div>
         </div>
+
+        <PaginationBar
+          v-if="report.campaigns.length > 0"
+          v-model:page="campPage"
+          :total-items="report.campaigns.length"
+          :page-size="CAMP_PAGE_SIZE"
+        />
       </div>
 
       <!-- Institutional Accountability Principles -->

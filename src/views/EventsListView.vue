@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Calendar, Lock, MapPin, Users } from 'lucide-vue-next'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
+import PaginationBar from '../components/PaginationBar.vue'
 import { PublicApi } from '../services/api'
 import type { EventItem } from '../types'
 import { eventCategoryLabel, formatNumberFa, formatToman, resolveMediaUrl } from '../utils/format'
@@ -30,6 +31,8 @@ const categories = [
   { key: 'sports', label: 'ورزشی و سلامت' },
 ]
 
+const currentPage = ref(1)
+const PAGE_SIZE = 6
 const filteredEvents = computed(() => {
   if (accessFilter.value === 'guest') return events.value.filter((e) => !e.requires_auth)
   if (accessFilter.value === 'auth') return events.value.filter((e) => e.requires_auth)
@@ -51,6 +54,11 @@ async function loadEvents() {
 }
 
 watch(category, loadEvents)
+const paginatedEvents = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return filteredEvents.value.slice(start, start + PAGE_SIZE)
+})
+watch(filteredEvents, () => { currentPage.value = 1 })
 onMounted(loadEvents)
 </script>
 
@@ -103,7 +111,7 @@ onMounted(loadEvents)
 
     <div v-else class="grid grid-2">
       <RouterLink
-        v-for="evt in filteredEvents"
+        v-for="evt in paginatedEvents"
         :key="evt.id"
         :to="`/events/${evt.slug}`"
         class="card card-interactive evt-card"
@@ -135,6 +143,13 @@ onMounted(loadEvents)
         </div>
       </RouterLink>
     </div>
+    <PaginationBar
+      v-if="!loading && filteredEvents.length > 0"
+      v-model:page="currentPage"
+      :total-items="filteredEvents.length"
+      :page-size="PAGE_SIZE"
+      scroll-on-change
+    />
   </div>
 </template>
 
