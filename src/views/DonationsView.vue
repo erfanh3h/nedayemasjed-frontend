@@ -84,10 +84,45 @@ const formattedCard = computed(() => {
 })
 const directGatewayReady = computed(() => Boolean(appStore.settings?.features?.enable_direct_gateway))
 
+function campaignRemaining(c: CampaignItem): number | null {
+  if (typeof c.remaining_amount_toman === 'number') return Math.max(0, c.remaining_amount_toman)
+  if (c.remaining_amount_toman === null) return null
+  if (!c.goal_amount_toman || c.goal_amount_toman <= 0) return null
+  const reserved = c.reserved_amount_toman || 0
+  return Math.max(0, c.goal_amount_toman - (c.collected_amount_toman || 0) - reserved)
+}
+
+function isCampaignFilled(c: CampaignItem): boolean {
+  if (c.is_completed) return true
+  const rem = campaignRemaining(c)
+  return rem !== null && rem <= 0
+}
+
+const selectedRemaining = computed<number | null>(() =>
+  selectedCampaign.value ? campaignRemaining(selectedCampaign.value) : null,
+)
+const selectedIsFilled = computed<boolean>(() =>
+  selectedCampaign.value ? isCampaignFilled(selectedCampaign.value) : false,
+)
+const amountExceedsRemaining = computed<boolean>(
+  () => selectedRemaining.value !== null && Number(amount.value || 0) > selectedRemaining.value,
+)
+const firstOpenCampaign = computed(() => campaigns.value.find((c) => !isCampaignFilled(c)) || null)
+
 const canSubmit = computed(() => {
   if (submitting.value || !selectedCampaign.value) return false
+  if (selectedIsFilled.value) return false
+  if (amountExceedsRemaining.value) return false
   if (paymentMethod.value === 'gateway' && !directGatewayReady.value) return false
   return true
+})
+
+watch(selectedCampaign, (camp) => {
+  if (!camp) return
+  const rem = campaignRemaining(camp)
+  if (rem !== null && rem > 0 && Number(amount.value || 0) > rem) {
+    amount.value = rem
+  }
 })
 
 watch(directGatewayReady, (ready) => {
@@ -130,17 +165,39 @@ async function loadData() {
   campaigns.value = cRes.items
   recentDonations.value = rRes.items
   const slugQuery = String(route.query.campaign || '')
-  const matched = cRes.items.find((c) => c.slug === slugQuery) || cRes.items[0]
+  const matched =
+    (slugQuery ? cRes.items.find((c) => c.slug === slugQuery) : undefined) ||
+    cRes.items.find((c) => c.id === selectedCampaignId.value) ||
+    cRes.items.find((c) => !isCampaignFilled(c)) ||
+    cRes.items[0]
   if (matched) {
     selectedCampaignId.value = matched.id
-    if (matched.preset_amounts?.length) amount.value = matched.preset_amounts[1] || matched.preset_amounts[0]
+    const rem = campaignRemaining(matched)
+    if (matched.preset_amounts?.length) {
+      const candidate = matched.preset_amounts[1] || matched.preset_amounts[0]
+      amount.value = rem !== null && rem > 0 ? Math.min(candidate, rem) : candidate
+    } else if (rem !== null && rem > 0 && amount.value > rem) {
+      amount.value = rem
+    }
   }
 }
 
 async function handleDonate() {
   if (!selectedCampaign.value) return
-  if (Number(amount.value) < 1000) {
+  if (selectedIsFilled.value) {
+    appStore.toast('سقف مبلغ این پویش تکمیل شده است و امکان ثبت مشارکت جدید وجود ندارد.', 'error')
+    return
+  }
+  const intAmount = Math.floor(Number(amount.value))
+  if (!Number.isFinite(intAmount) || intAmount < 1000) {
     appStore.toast('حداقل مبلغ مشارکت ۱٬۰۰۰ تومان است.', 'error')
+    return
+  }
+  if (selectedRemaining.value !== null && intAmount > selectedRemaining.value) {
+    appStore.toast(
+      `حداکثر مبلغ قابل واریز برای تکمیل این پویش ${formatToman(selectedRemaining.value)} است.`,
+      'error',
+    )
     return
   }
 
@@ -168,15 +225,15 @@ async function handleDonate() {
       const fd = new FormData()
       fd.append('purpose', 'donation')
       fd.append('target_id', selectedCampaign.value.id)
-      fd.append('amount_toman', String(Number(amount.value)))
+      fd.append('amount_toman', String(intAmount))
       fd.append('description', note.value || `حمایت از ${selectedCampaign.value.title}`)
-      fd.append('tracking_reference', trackingRef.value)
+      fd.append('tracking_ref', trackingRef.value.trim())
       fd.append('is_anonymous_public', 'true')
       if (!appStore.user) {
         fd.append('guest_name', normalizedName)
         fd.append('guest_mobile', normalizedMobile)
       }
-      fd.append('receipt', receiptFile.value)
+      fd.append('receipt_file', receiptFile.value)
       const res = await PublicApi.submitCardTransfer(fd)
       cardResult.value = res
       receiptFile.value = null
@@ -186,6 +243,7 @@ async function handleDonate() {
       await loadData()
     } catch (err) {
       appStore.toast(err instanceof Error ? err.message : 'خطا در ثبت فیش واریزی', 'error')
+      await loadData().catch(() => {})
     } finally {
       submitting.value = false
     }
@@ -215,6 +273,7 @@ async function handleDonate() {
     window.location.href = res.payment_url
   } catch (err) {
     appStore.toast(err instanceof Error ? err.message : 'خطا در اتصال به درگاه', 'error')
+    await loadData().catch(() => {})
   } finally {
     submitting.value = false
   }
@@ -271,9 +330,10 @@ onMounted(loadData)
               <span class="meta-sep" aria-hidden="true">·</span>
               <span class="meta-success">{{ camp.allow_guest ? 'عمومی' : 'ویژه اعضا' }}</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="meta-accent tabular">{{ toPersianDigits(pct(camp.collected_amount_toman, camp.goal_amount_toman)) }}٪</span>
+              <span class="meta-accent tabular">{{ toPersianDigits(isCampaignFilled(camp) ? 100 : pct(camp.collected_amount_toman, camp.goal_amount_toman)) }}٪</span>
             </div>
-            <span v-if="selectedCampaign?.id === camp.id" class="selected-tag"><Check :size="13" /> انتخاب‌شده</span>
+            <span v-if="isCampaignFilled(camp)" class="filled-tag"><CheckCircle2 :size="13" /> تکمیل شد</span>
+            <span v-else-if="selectedCampaign?.id === camp.id" class="selected-tag"><Check :size="13" /> انتخاب‌شده</span>
           </div>
           <h3>{{ camp.title }}</h3>
           <p class="muted">{{ camp.description }}</p>
@@ -283,6 +343,10 @@ onMounted(loadData)
           <div class="progress-nums">
             <span>جمع‌آوری‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
             <span v-if="camp.goal_amount_toman > 0">هدف: {{ formatToman(camp.goal_amount_toman) }}</span>
+          </div>
+          <div v-if="campaignRemaining(camp) !== null" class="remaining-line tabular">
+            <span v-if="isCampaignFilled(camp)" class="remaining-done">سقف این پویش به‌طور کامل تکمیل شده است</span>
+            <span v-else>باقیمانده تا تکمیل سقف: <strong>{{ formatToman(campaignRemaining(camp) || 0) }}</strong></span>
           </div>
         </div>
 
@@ -340,8 +404,29 @@ onMounted(loadData)
           <button class="btn btn-primary btn-sm" @click="cardResult = null">ثبت مشارکت جدید</button>
         </div>
 
+        <div v-else-if="selectedCampaign && selectedIsFilled" class="filled-notice">
+          <CheckCircle2 :size="36" color="var(--success)" />
+          <strong>سقف این پویش تکمیل شده است</strong>
+          <p class="muted">
+            مبلغ هدف پویش «{{ selectedCampaign.title }}» ({{ formatToman(selectedCampaign.goal_amount_toman) }}) با همراهی خیرین گرامی تکمیل گردیده و امکان ثبت واریز جدید برای آن وجود ندارد.
+          </p>
+          <button
+            v-if="firstOpenCampaign"
+            type="button"
+            class="btn btn-primary btn-sm"
+            @click="selectedCampaignId = firstOpenCampaign.id"
+          >
+            انتخاب پویش فعال: {{ firstOpenCampaign.title }}
+          </button>
+        </div>
+
         <form v-else-if="selectedCampaign" class="pay-form" @submit.prevent="handleDonate">
-          <div class="selected-banner">پویش انتخاب‌شده: <strong>{{ selectedCampaign.title }}</strong></div>
+          <div class="selected-banner">
+            <div>پویش انتخاب‌شده: <strong>{{ selectedCampaign.title }}</strong></div>
+            <div v-if="selectedRemaining !== null" class="cap-hint tabular">
+              حداکثر مبلغ قابل واریز تا تکمیل سقف: <strong>{{ formatToman(selectedRemaining) }}</strong>
+            </div>
+          </div>
 
           <div class="preset-grid">
             <button
@@ -350,9 +435,19 @@ onMounted(loadData)
               type="button"
               class="preset-pill"
               :class="{ active: amount === preset }"
+              :disabled="selectedRemaining !== null && preset > selectedRemaining"
               @click="amount = preset"
             >
               {{ formatToman(preset) }}
+            </button>
+            <button
+              v-if="selectedRemaining !== null && selectedRemaining >= 1000 && !selectedCampaign.preset_amounts?.includes(selectedRemaining)"
+              type="button"
+              class="preset-pill preset-fill-rest"
+              :class="{ active: amount === selectedRemaining }"
+              @click="amount = selectedRemaining"
+            >
+              تکمیل کل باقیمانده ({{ formatToman(selectedRemaining) }})
             </button>
           </div>
 
@@ -361,7 +456,18 @@ onMounted(loadData)
               <label>مبلغ دلخواه (تومان)</label>
               <span class="muted small">{{ formatToman(amount) }}</span>
             </div>
-            <input v-model.number="amount" type="number" min="1000" step="1000" class="input" required />
+            <input
+              v-model.number="amount"
+              type="number"
+              min="1000"
+              :max="selectedRemaining ?? undefined"
+              step="1000"
+              class="input"
+              required
+            />
+            <span v-if="amountExceedsRemaining && selectedRemaining !== null" class="cap-error">
+              حداکثر مبلغ مجاز برای این پویش {{ formatToman(selectedRemaining) }} است.
+            </span>
           </div>
 
           <div v-if="appStore.user" class="logged-info">
@@ -499,6 +605,21 @@ onMounted(loadData)
   color: var(--text-main); font-weight: 700; font-size: 0.88rem; cursor: pointer; transition: all 0.15s;
 }
 .preset-pill.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.preset-pill:disabled { opacity: 0.42; cursor: not-allowed; text-decoration: line-through; }
+.preset-fill-rest { grid-column: 1 / -1; border-style: dashed; border-color: var(--primary); color: var(--primary); }
+.filled-tag {
+  margin-right: auto; display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.76rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  background: var(--success-soft, rgba(22, 163, 74, 0.12)); color: var(--success, #15803d);
+}
+.remaining-line { font-size: 0.82rem; color: var(--primary); padding-top: 2px; }
+.remaining-done { color: var(--success, #15803d); font-weight: 700; }
+.cap-hint { margin-top: 4px; font-size: 0.82rem; color: var(--text-main); }
+.cap-error { font-size: 0.8rem; color: var(--danger, #dc2626); font-weight: 600; }
+.filled-notice {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
+  padding: 24px 16px; border-radius: 14px; background: var(--bg-subtle); border: 1px solid var(--border);
+}
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .logged-info { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; background: var(--bg-subtle); font-size: 0.88rem; }
 .privacy-note {

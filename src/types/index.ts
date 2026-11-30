@@ -231,6 +231,9 @@ export interface CampaignItem {
   cover_image_url: string
   goal_amount_toman: number
   collected_amount_toman: number
+  reserved_amount_toman?: number
+  remaining_amount_toman?: number | null
+  is_completed?: boolean
   preset_amounts: number[]
   allow_guest: boolean
   is_active: boolean

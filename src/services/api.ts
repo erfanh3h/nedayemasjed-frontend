@@ -63,7 +63,13 @@ export class PublicApi {
     const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) {
-      const msg = typeof data?.detail === 'string' ? data.detail : 'خطا در ارتباط با سرور'
+      let msg = 'خطا در ارتباط با سرور'
+      if (typeof data?.detail === 'string') {
+        msg = data.detail
+      } else if (Array.isArray(data?.detail) && data.detail.length) {
+        const first = data.detail[0]
+        msg = typeof first?.msg === 'string' ? first.msg : 'اطلاعات ارسالی نامعتبر است.'
+      }
       throw new Error(msg)
     }
     return data as T

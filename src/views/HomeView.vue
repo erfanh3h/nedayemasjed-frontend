@@ -385,9 +385,14 @@ onActivated(() => {
               </div>
             </div>
 
-            <RouterLink :to="`/donations?campaign=${camp.slug}`" class="btn btn-primary" style="width: 100%; margin-top: 6px">
+            <RouterLink
+              :to="`/donations?campaign=${camp.slug}`"
+              class="btn"
+              :class="(camp.is_completed || (camp.goal_amount_toman > 0 && camp.collected_amount_toman + (camp.reserved_amount_toman || 0) >= camp.goal_amount_toman)) ? 'btn-outline' : 'btn-primary'"
+              style="width: 100%; margin-top: 6px"
+            >
               <HeartHandshake :size="16" />
-              <span>مشارکت در پویش</span>
+              <span>{{ (camp.is_completed || (camp.goal_amount_toman > 0 && camp.collected_amount_toman + (camp.reserved_amount_toman || 0) >= camp.goal_amount_toman)) ? 'سقف پویش تکمیل شده است' : 'مشارکت در پویش' }}</span>
             </RouterLink>
           </div>
         </div>
