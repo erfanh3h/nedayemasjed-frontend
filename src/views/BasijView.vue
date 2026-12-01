@@ -123,7 +123,8 @@ onMounted(async () => {
           <p class="muted">{{ evt.summary }}</p>
           <div class="prog-meta">
             <span><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
-            <span><Users :size="14" /> {{ formatNumberFa(evt.registered_count) }} ثبت‌نام</span>
+            <span v-if="evt.event_type === 'poll'"><Users :size="14" /> {{ formatNumberFa(evt.poll_total_votes || 0) }} رأی</span>
+            <span v-else><Users :size="14" /> {{ formatNumberFa(evt.registered_count) }} ثبت‌نام</span>
           </div>
         </RouterLink>
       </div>

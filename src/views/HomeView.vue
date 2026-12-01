@@ -90,10 +90,6 @@ function postThumbUrl(post: HomeBundle['posts'][number]): string {
   return firstImg ? resolveMediaUrl(firstImg.url) : ''
 }
 
-function isNextPrayer(label: string) {
-  return prayerData.value.nextPrayerLabel === label
-}
-
 function onProvinceChange() {
   localStorage.setItem(PROVINCE_KEY, selectedProvinceId.value)
 }
@@ -280,8 +276,6 @@ onActivated(() => {
                 <h2 class="prayer-heading">{{ sec.title || 'اوقات شرعی امروز' }} — افق {{ prayerData.province.name }}</h2>
                 <div class="meta-inline">
                   <span>{{ prayerData.jalaliDate }}</span>
-                  <span class="meta-sep" aria-hidden="true">·</span>
-                  <span class="meta-accent">{{ prayerData.nextPrayerCountdown }} تا {{ prayerData.nextPrayerLabel }}</span>
                 </div>
               </div>
             </div>
@@ -341,7 +335,6 @@ onActivated(() => {
               v-for="item in prayerItems"
               :key="item.key"
               class="prayer-tile"
-              :class="{ 'prayer-next': isNextPrayer(item.label) }"
             >
               <span class="prayer-name">{{ item.label }}</span>
               <strong class="prayer-time tabular">{{ item.time }}</strong>
@@ -496,7 +489,11 @@ onActivated(() => {
               <span class="meta-sep" aria-hidden="true">·</span>
               <span v-if="evt.requires_auth" class="meta-accent inline-flex-ico"><Lock :size="12" /> ویژه اعضا</span>
               <span v-else class="meta-success">مهمان و عضو</span>
-              <template v-if="evt.is_paid && evt.price_toman > 0">
+              <template v-if="evt.event_type === 'poll'">
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span class="meta-accent">نظرسنجی</span>
+              </template>
+              <template v-else-if="evt.is_paid && evt.price_toman > 0">
                 <span class="meta-sep" aria-hidden="true">·</span>
                 <span class="tabular">{{ formatToman(evt.price_toman) }}</span>
               </template>
@@ -506,8 +503,12 @@ onActivated(() => {
             <p class="muted card-body-text">{{ evt.summary }}</p>
 
             <div class="meta-row tabular">
-              <span><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
-              <span>
+              <span v-if="evt.start_at"><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
+              <span v-if="evt.event_type === 'poll'">
+                <Users :size="14" />
+                {{ formatNumberFa(evt.poll_total_votes || 0) }} رأی
+              </span>
+              <span v-else>
                 <Users :size="14" />
                 {{ formatNumberFa(evt.registered_count) }}
                 <template v-if="evt.capacity > 0">از {{ formatNumberFa(evt.capacity) }} نفر</template>
@@ -520,8 +521,12 @@ onActivated(() => {
               :class="{ 'deadline-expired': evt.is_registration_expired }"
             >
               <Clock :size="13" />
-              <span v-if="evt.is_registration_expired">پایان مهلت ثبت‌نام ({{ evt.registration_deadline }})</span>
-              <span v-else>مهلت ثبت‌نام: {{ evt.registration_deadline }}</span>
+              <span v-if="evt.is_registration_expired">
+                {{ evt.event_type === 'poll' ? 'پایان مهلت نظرسنجی' : 'پایان مهلت ثبت‌نام' }} ({{ evt.registration_deadline }})
+              </span>
+              <span v-else>
+                {{ evt.event_type === 'poll' ? 'مهلت نظرسنجی:' : 'مهلت ثبت‌نام:' }} {{ evt.registration_deadline }}
+              </span>
             </div>
           </RouterLink>
         </div>

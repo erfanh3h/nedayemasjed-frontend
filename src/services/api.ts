@@ -105,12 +105,13 @@ export class PublicApi {
     return this.request(`/api/public/categories${suffix}`)
   }
 
-  static getEvents(params?: string | { category?: string; from_date?: string; to_date?: string }): Promise<{ items: EventItem[] }> {
+  static getEvents(params?: string | { category?: string; event_type?: string; from_date?: string; to_date?: string }): Promise<{ items: EventItem[] }> {
     const qs = new URLSearchParams()
     if (typeof params === 'string') {
       if (params) qs.set('category', params)
     } else if (params) {
       if (params.category) qs.set('category', params.category)
+      if (params.event_type) qs.set('event_type', params.event_type)
       if (params.from_date) qs.set('from_date', params.from_date)
       if (params.to_date) qs.set('to_date', params.to_date)
     }
@@ -118,8 +119,19 @@ export class PublicApi {
     return this.request(`/api/public/events${suffix}`)
   }
 
-  static getEvent(slugOrId: string): Promise<EventItem> {
-    return this.request(`/api/public/events/${encodeURIComponent(slugOrId)}`)
+  static getEvent(slugOrId: string, voterToken?: string): Promise<EventItem> {
+    const suffix = voterToken ? `?voter_token=${encodeURIComponent(voterToken)}` : ''
+    return this.request(`/api/public/events/${encodeURIComponent(slugOrId)}${suffix}`)
+  }
+
+  static votePoll(
+    slugOrId: string,
+    body: { option_ids: string[]; voter_token?: string },
+  ): Promise<EventItem> {
+    return this.request(`/api/public/events/${encodeURIComponent(slugOrId)}/vote`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
   }
 
   static registerEvent(

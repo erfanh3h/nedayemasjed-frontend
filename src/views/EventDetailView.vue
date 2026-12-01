@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { Calendar, Clock, Lock, MapPin, Users } from 'lucide-vue-next'
+import { BarChart3, Calendar, Clock, Lock, MapPin, Users } from 'lucide-vue-next'
 import DynamicEventForm from '../components/DynamicEventForm.vue'
+import PollVoteBox from '../components/PollVoteBox.vue'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import type { EventItem } from '../types'
@@ -15,10 +16,15 @@ const loading = ref(true)
 async function fetchEvent() {
   loading.value = true
   try {
-    event.value = await PublicApi.getEvent(String(route.params.slug))
+    const voterToken = localStorage.getItem('ndy_poll_voter_id') || undefined
+    event.value = await PublicApi.getEvent(String(route.params.slug), voterToken)
   } finally {
     loading.value = false
   }
+}
+
+function onPollVoted(updated: EventItem) {
+  event.value = updated
 }
 
 onMounted(fetchEvent)
@@ -42,9 +48,10 @@ onMounted(fetchEvent)
           <span class="meta-cat">{{ eventCategoryLabel(event.category) }}</span>
           <span class="meta-sep" aria-hidden="true">·</span>
           <span v-if="event.requires_auth" class="meta-accent inline-ico"><Lock :size="12" /> نیازمند ورود کاربر</span>
-          <span v-else class="meta-success">قابل ثبت‌نام برای مهمان و عضو</span>
+          <span v-else class="meta-success">{{ event.event_type === 'poll' ? 'قابل شرکت برای مهمان و عضو' : 'قابل ثبت‌نام برای مهمان و عضو' }}</span>
           <span class="meta-sep" aria-hidden="true">·</span>
-          <span class="tabular">{{ event.is_paid && event.price_toman > 0 ? formatToman(event.price_toman) : 'رایگان' }}</span>
+          <span v-if="event.event_type === 'poll'" class="meta-accent inline-ico"><BarChart3 :size="12" /> نظرسنجی</span>
+          <span v-else class="tabular">{{ event.is_paid && event.price_toman > 0 ? formatToman(event.price_toman) : 'رایگان' }}</span>
         </div>
 
         <h1 class="evt-title">{{ event.title }}</h1>
@@ -53,11 +60,15 @@ onMounted(fetchEvent)
         <img v-if="event.cover_image_url" :src="resolveMediaUrl(event.cover_image_url)" :alt="event.title" class="cover" />
 
         <div class="info-grid tabular">
-          <div class="info-item"><Calendar :size="16" class="info-ico" /> <span>{{ event.start_at }}<template v-if="event.end_at"> تا {{ event.end_at }}</template></span></div>
-          <div class="info-item"><MapPin :size="16" class="info-ico" /> <span>{{ event.location }}</span></div>
+          <div v-if="event.start_at" class="info-item"><Calendar :size="16" class="info-ico" /> <span>{{ event.start_at }}<template v-if="event.end_at"> تا {{ event.end_at }}</template></span></div>
+          <div v-if="event.location" class="info-item"><MapPin :size="16" class="info-ico" /> <span>{{ event.location }}</span></div>
           <div class="info-item">
-            <Users :size="16" class="info-ico" />
-            <span>
+            <BarChart3 v-if="event.event_type === 'poll'" :size="16" class="info-ico" />
+            <Users v-else :size="16" class="info-ico" />
+            <span v-if="event.event_type === 'poll'">
+              {{ formatNumberFa(event.poll_total_votes || 0) }} رأی ثبت‌شده
+            </span>
+            <span v-else>
               {{ formatNumberFa(event.registered_count) }} ثبت‌نام
               <template v-if="event.capacity > 0">از {{ formatNumberFa(event.capacity) }}</template>
             </span>
@@ -68,12 +79,16 @@ onMounted(fetchEvent)
             :class="{ 'info-item-expired': event.is_registration_expired }"
           >
             <Clock :size="16" class="info-ico" />
-            <span v-if="event.is_registration_expired">پایان مهلت ثبت‌نام ({{ event.registration_deadline }})</span>
-            <span v-else>مهلت ثبت‌نام: {{ event.registration_deadline }}</span>
+            <span v-if="event.is_registration_expired">
+              {{ event.event_type === 'poll' ? 'پایان مهلت نظرسنجی' : 'پایان مهلت ثبت‌نام' }} ({{ event.registration_deadline }})
+            </span>
+            <span v-else>
+              {{ event.event_type === 'poll' ? 'مهلت نظرسنجی:' : 'مهلت ثبت‌نام:' }} {{ event.registration_deadline }}
+            </span>
           </div>
         </div>
 
-        <div v-if="event.capacity > 0" style="margin-block: 14px">
+        <div v-if="event.event_type !== 'poll' && event.capacity > 0" style="margin-block: 14px">
           <div class="progress-track">
             <div class="progress-fill" :style="{ width: `${Math.min(100, (event.registered_count / event.capacity) * 100)}%` }" />
           </div>
@@ -86,7 +101,8 @@ onMounted(fetchEvent)
         </div>
       </div>
 
-      <DynamicEventForm :event="event" @registered="fetchEvent" />
+      <PollVoteBox v-if="event.event_type === 'poll'" :event="event" @voted="onPollVoted" />
+      <DynamicEventForm v-else :event="event" @registered="fetchEvent" />
     </div>
 
     <div v-else class="card empty-state">رویداد یافت نشد.</div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Calendar, Clock, Lock, MapPin, RotateCcw, Search, SlidersHorizontal, Users, X } from 'lucide-vue-next'
+import { BarChart3, Calendar, Clock, Lock, MapPin, RotateCcw, Search, SlidersHorizontal, Users, X } from 'lucide-vue-next'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { PublicApi } from '../services/api'
@@ -216,7 +216,8 @@ onMounted(() => {
           <span v-if="evt.requires_auth" class="meta-accent inline-ico"><Lock :size="12" /> ویژه اعضا</span>
           <span v-else class="meta-success">مهمان و عضو</span>
           <span class="meta-sep" aria-hidden="true">·</span>
-          <span class="tabular">{{ evt.is_paid && evt.price_toman > 0 ? formatToman(evt.price_toman) : 'رایگان' }}</span>
+          <span v-if="evt.event_type === 'poll'" class="meta-accent inline-ico"><BarChart3 :size="12" /> نظرسنجی</span>
+          <span v-else class="tabular">{{ evt.is_paid && evt.price_toman > 0 ? formatToman(evt.price_toman) : 'رایگان' }}</span>
         </div>
         <h3>{{ evt.title }}</h3>
         <p class="muted">{{ evt.summary }}</p>
@@ -227,19 +228,27 @@ onMounted(() => {
           :class="{ 'deadline-expired': evt.is_registration_expired }"
         >
           <Clock :size="13" />
-          <span v-if="evt.is_registration_expired">مهلت ثبت‌نام به پایان رسید ({{ evt.registration_deadline }})</span>
-          <span v-else>مهلت ثبت‌نام: {{ evt.registration_deadline }}</span>
+          <span v-if="evt.is_registration_expired">
+            {{ evt.event_type === 'poll' ? 'مهلت نظرسنجی به پایان رسید' : 'مهلت ثبت‌نام به پایان رسید' }} ({{ evt.registration_deadline }})
+          </span>
+          <span v-else>
+            {{ evt.event_type === 'poll' ? 'مهلت نظرسنجی:' : 'مهلت ثبت‌نام:' }} {{ evt.registration_deadline }}
+          </span>
         </div>
 
-        <div v-if="evt.capacity > 0" class="cap-wrap">
+        <div v-if="evt.event_type !== 'poll' && evt.capacity > 0" class="cap-wrap">
           <div class="progress-track">
             <div class="progress-fill" :style="{ width: `${Math.min(100, (evt.registered_count / evt.capacity) * 100)}%` }" />
           </div>
         </div>
         <div class="meta tabular">
-          <span><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
-          <span><MapPin :size="14" /> {{ evt.location }}</span>
-          <span>
+          <span v-if="evt.start_at"><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
+          <span v-if="evt.location"><MapPin :size="14" /> {{ evt.location }}</span>
+          <span v-if="evt.event_type === 'poll'">
+            <BarChart3 :size="14" />
+            {{ formatNumberFa(evt.poll_total_votes || 0) }} رأی
+          </span>
+          <span v-else>
             <Users :size="14" />
             {{ formatNumberFa(evt.registered_count) }}
             <template v-if="evt.capacity > 0">/ {{ formatNumberFa(evt.capacity) }}</template>

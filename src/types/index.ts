@@ -177,6 +177,19 @@ export interface CustomFieldSchema {
 }
 
 export type EventCategory = string
+export type EventType = 'registration' | 'poll'
+
+export interface PollOptionSchema {
+  id: string
+  text: string
+}
+
+export interface PollOptionResult {
+  id: string
+  text: string
+  votes_count: number | null
+  percentage: number | null
+}
 
 export interface EventItem {
   id: string
@@ -184,6 +197,7 @@ export interface EventItem {
   slug: string
   summary: string
   description: string
+  event_type?: EventType
   category: EventCategory
   location: string
   start_at: string
@@ -198,6 +212,13 @@ export interface EventItem {
   action_label: string
   cover_image_url: string
   custom_fields: CustomFieldSchema[]
+  poll_question?: string
+  poll_options?: PollOptionSchema[]
+  poll_allow_multiple?: boolean
+  poll_show_results?: boolean
+  poll_total_votes?: number
+  poll_results?: PollOptionResult[]
+  user_voted_option_ids?: string[]
   status: 'published' | 'draft' | 'closed'
   is_featured: boolean
   created_at: string
