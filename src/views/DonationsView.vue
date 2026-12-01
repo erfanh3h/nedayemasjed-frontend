@@ -116,9 +116,14 @@ const amountExceedsRemaining = computed<boolean>(
   () => selectedRemaining.value !== null && Number(amount.value || 0) > selectedRemaining.value,
 )
 const firstOpenCampaign = computed(() => campaigns.value.find((c) => !isCampaignFilled(c)) || null)
+const requiresAuthForDonation = computed(() => {
+  if (!selectedCampaign.value) return false
+  return !selectedCampaign.value.allow_guest || appStore.settings?.features?.allow_guest_donations === false
+})
 
 const canSubmit = computed(() => {
   if (submitting.value || !selectedCampaign.value) return false
+  if (requiresAuthForDonation.value && !appStore.user) return false
   if (selectedIsFilled.value) return false
   if (amountExceedsRemaining.value) return false
   if (paymentMethod.value === 'gateway' && !directGatewayReady.value) return false
@@ -445,6 +450,20 @@ onMounted(loadData)
           </button>
         </div>
 
+        <div v-else-if="selectedCampaign && requiresAuthForDonation && !appStore.user" class="auth-gate">
+          <div class="gate-icon"><Lock :size="24" /></div>
+          <strong>ویژه کاربران عضو</strong>
+          <p class="muted">
+            مشارکت در پویش «{{ selectedCampaign.title }}» تنها برای کاربران ثبت‌نام‌شده مجاز است. برای پرداخت ابتدا با شماره موبایل خود وارد شوید.
+          </p>
+          <RouterLink
+            :to="`/auth?redirect=${encodeURIComponent(`/donations?campaign=${selectedCampaign.slug}`)}`"
+            class="btn btn-primary"
+          >
+            ورود / عضویت سریع با موبایل
+          </RouterLink>
+        </div>
+
         <form v-else-if="selectedCampaign" class="pay-form" @submit.prevent="handleDonate">
           <div class="selected-banner">
             <div>پویش انتخاب‌شده: <strong>{{ selectedCampaign.title }}</strong></div>
@@ -718,5 +737,27 @@ onMounted(loadData)
   background: var(--primary-soft);
   border: 1px dashed var(--primary);
   font-size: 0.86rem;
+}
+
+.auth-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px 16px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-strong);
+}
+
+.gate-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
 }
 </style>

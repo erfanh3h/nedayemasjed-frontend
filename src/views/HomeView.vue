@@ -10,8 +10,6 @@ import {
   Lock,
   Newspaper,
   Phone,
-  RotateCcw,
-  Sparkles,
   Users,
 } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
@@ -28,7 +26,7 @@ import {
 } from '../utils/format'
 import { calculateIranPrayerTimes, IRAN_PROVINCES } from '../utils/prayerTimes'
 import { enumerateIsoRange } from '../utils/jalali'
-import { getTodayDhikr, WEEKLY_DHIKRS } from '../data/dailyDhikr'
+import { getTodayDhikr } from '../data/dailyDhikr'
 
 defineOptions({ name: 'HomeView' })
 
@@ -40,6 +38,7 @@ const prayerToIso = ref<string>('')
 const loading = ref(true)
 const loadError = ref('')
 const bundle = ref<HomeBundle | null>(null)
+const todayDhikr = getTodayDhikr()
 const zikrCount = ref(0)
 const zikrCompletedCycles = ref(0)
 const zikrBusy = ref(false)
@@ -105,62 +104,6 @@ const orderedSections = computed(() => {
     .filter((s) => s.enabled && String(s.type) !== 'eitaa_banner' && String(s.type) !== 'media_showcase')
     .sort((a, b) => a.order - b.order)
 })
-
-const dailyDhikrAnchorId = computed(() => {
-  const list = orderedSections.value
-  const prayerSec = list.find((s) => s.type === 'prayer_times')
-  if (prayerSec) return prayerSec.id
-  const heroSec = list.find((s) => s.type === 'hero')
-  if (heroSec) return heroSec.id
-  return list[0]?.id || ''
-})
-
-const todayDhikr = getTodayDhikr()
-const selectedDhikrDayIndex = ref<number>(todayDhikr.dayIndex)
-const DAILY_DHIKR_STORAGE_KEY = `nedayemasjed_daily_dhikr_${todayIso}`
-
-function loadDailyDhikrCounts(): Record<number, number> {
-  try {
-    const raw = localStorage.getItem(DAILY_DHIKR_STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
-  } catch {
-    // ignore storage errors
-  }
-  return {}
-}
-
-const dailyDhikrCounts = ref<Record<number, number>>(loadDailyDhikrCounts())
-
-const activeDailyDhikr = computed(
-  () => WEEKLY_DHIKRS.find((d) => d.dayIndex === selectedDhikrDayIndex.value) || todayDhikr,
-)
-
-const activeDailyDhikrCount = computed(() => dailyDhikrCounts.value[activeDailyDhikr.value.dayIndex] || 0)
-
-function incrementDailyDhikr(step = 1) {
-  const idx = activeDailyDhikr.value.dayIndex
-  const prev = dailyDhikrCounts.value[idx] || 0
-  const next = Math.min(activeDailyDhikr.value.count, prev + step)
-  dailyDhikrCounts.value = { ...dailyDhikrCounts.value, [idx]: next }
-  try {
-    localStorage.setItem(DAILY_DHIKR_STORAGE_KEY, JSON.stringify(dailyDhikrCounts.value))
-  } catch {
-    // ignore
-  }
-  if (prev < activeDailyDhikr.value.count && next >= activeDailyDhikr.value.count) {
-    appStore.toast(`قبول باشد — ۱۰۰ مرتبه ذکر روز ${activeDailyDhikr.value.dayName} کامل شد.`, 'success')
-  }
-}
-
-function resetDailyDhikr() {
-  const idx = activeDailyDhikr.value.dayIndex
-  dailyDhikrCounts.value = { ...dailyDhikrCounts.value, [idx]: 0 }
-  try {
-    localStorage.setItem(DAILY_DHIKR_STORAGE_KEY, JSON.stringify(dailyDhikrCounts.value))
-  } catch {
-    // ignore
-  }
-}
 
 function isCampaignUnlimited(camp: CampaignItem): boolean {
   return Boolean(camp.is_unlimited || !camp.goal_amount_toman || camp.goal_amount_toman <= 0)
@@ -404,6 +347,47 @@ onActivated(() => {
               <strong class="prayer-time tabular">{{ item.time }}</strong>
             </div>
           </div>
+
+          <div v-if="bundle.settings.features.zikr_enabled" class="prayer-zikr-band">
+            <div class="today-dhikr-mini">
+              <div class="meta-inline">
+                <span class="meta-cat">ذکر امروز ({{ todayDhikr.dayName }})</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span class="tabular">{{ formatNumberFa(todayDhikr.count) }} مرتبه</span>
+              </div>
+              <p class="today-dhikr-ar arabic-text">{{ todayDhikr.arabic }}</p>
+              <p class="muted small" style="margin: 0; line-height: 1.7">{{ todayDhikr.translation }}</p>
+            </div>
+
+            <div class="salavat-inline-panel">
+              <div class="salavat-inline-top">
+                <div class="zikr-info">
+                  <div class="meta-inline">
+                    <span class="meta-accent">{{ bundle.settings.features.zikr_title || 'صلوات‌شمار جمعی' }}</span>
+                    <span class="meta-sep" aria-hidden="true">·</span>
+                    <span class="tabular">{{ formatNumberFa(zikrPct) }}٪ از هدف {{ formatNumberFa(zikrGoal) }}</span>
+                    <template v-if="zikrCompletedCycles > 0">
+                      <span class="meta-sep" aria-hidden="true">·</span>
+                      <span class="meta-accent tabular">{{ formatNumberFa(zikrCompletedCycles) }} دوره تکمیل‌شده</span>
+                    </template>
+                  </div>
+                  <h3 class="zikr-phrase arabic-text">{{ bundle.settings.features.zikr_phrase }}</h3>
+                </div>
+                <div class="zikr-actions">
+                  <button type="button" class="btn btn-primary btn-sm" :disabled="zikrBusy" @click="sendSalavat(1)">+۱ صلوات</button>
+                  <button type="button" class="btn btn-accent btn-sm" :disabled="zikrBusy" @click="sendSalavat(5)">+۵ صلوات</button>
+                </div>
+              </div>
+              <div class="salavat-inline-foot">
+                <div class="progress-track" style="flex: 1">
+                  <div class="progress-fill" :style="{ width: `${zikrPct}%` }" />
+                </div>
+                <span class="muted small tabular" style="white-space: nowrap">
+                  <strong>{{ formatNumberFa(zikrCount) }}</strong> / {{ formatNumberFa(zikrGoal) }}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -630,34 +614,6 @@ onActivated(() => {
         </div>
       </section>
 
-      <!-- 8. ZIKR / SALAVAT COUNTER -->
-      <section v-else-if="sec.type === 'zikr_counter' && bundle.settings.features.zikr_enabled" class="container section-tight">
-        <div class="card zikr-card">
-          <div class="zikr-info">
-            <div class="meta-inline">
-              <span class="meta-accent">{{ bundle.settings.features.zikr_title }}</span>
-              <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="tabular">{{ formatNumberFa(zikrPct) }}٪ از هدف {{ formatNumberFa(zikrGoal) }}</span>
-              <template v-if="zikrCompletedCycles > 0">
-                <span class="meta-sep" aria-hidden="true">·</span>
-                <span class="meta-accent tabular">{{ formatNumberFa(zikrCompletedCycles) }} دوره تکمیل‌شده</span>
-              </template>
-            </div>
-            <h3 class="zikr-phrase arabic-text">{{ bundle.settings.features.zikr_phrase }}</h3>
-            <p class="muted tabular" style="margin: 0 0 10px">
-              تاکنون <strong>{{ formatNumberFa(zikrCount) }}</strong> ذکر ثبت شده از هدف {{ formatNumberFa(zikrGoal) }}
-            </p>
-            <div class="progress-track" style="max-width: 420px">
-              <div class="progress-fill" :style="{ width: `${zikrPct}%` }" />
-            </div>
-          </div>
-          <div class="zikr-actions">
-            <button type="button" class="btn btn-primary" :disabled="zikrBusy" @click="sendSalavat(1)">+۱ صلوات</button>
-            <button type="button" class="btn btn-accent" :disabled="zikrBusy" @click="sendSalavat(5)">+۵ صلوات</button>
-          </div>
-        </div>
-      </section>
-
       <!-- 9. Q&A HIGHLIGHTS -->
       <section v-else-if="sec.type === 'qa_highlights' && bundle.faqs?.length" class="container section">
         <div class="section-header">
@@ -682,95 +638,6 @@ onActivated(() => {
         </div>
       </section>
 
-      <!-- DAILY DHIKR OF THE WEEK (anchored after prayer times or hero) -->
-      <section v-if="sec.id === dailyDhikrAnchorId" class="container section-tight">
-        <div class="card daily-dhikr-card">
-          <div class="daily-dhikr-head">
-            <div class="daily-dhikr-title-wrap">
-              <div class="daily-dhikr-icon"><Sparkles :size="18" /></div>
-              <div>
-                <div class="meta-inline">
-                  <span class="meta-cat">ذکر روز هفته</span>
-                  <span class="meta-sep" aria-hidden="true">·</span>
-                  <span class="meta-accent">
-                    {{ activeDailyDhikr.dayName }}
-                    <template v-if="activeDailyDhikr.dayIndex === todayDhikr.dayIndex">(امروز)</template>
-                  </span>
-                  <span class="meta-sep" aria-hidden="true">·</span>
-                  <span class="tabular">{{ formatNumberFa(activeDailyDhikr.count) }} مرتبه</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="dhikr-days-strip" role="tablist" aria-label="روزهای هفته">
-              <button
-                v-for="d in WEEKLY_DHIKRS"
-                :key="d.dayIndex"
-                type="button"
-                role="tab"
-                :aria-selected="selectedDhikrDayIndex === d.dayIndex"
-                class="dhikr-day-btn"
-                :class="{
-                  active: selectedDhikrDayIndex === d.dayIndex,
-                  today: d.dayIndex === todayDhikr.dayIndex,
-                }"
-                @click="selectedDhikrDayIndex = d.dayIndex"
-              >
-                {{ d.dayName }}
-              </button>
-            </div>
-          </div>
-
-          <div class="daily-dhikr-body">
-            <p class="daily-dhikr-ar arabic-text">{{ activeDailyDhikr.arabic }}</p>
-            <p class="daily-dhikr-fa">{{ activeDailyDhikr.translation }}</p>
-          </div>
-
-          <div class="daily-dhikr-foot">
-            <div class="dhikr-counter-progress">
-              <div class="dhikr-counter-meta tabular">
-                <span>شمارنده تسبیح امروز:</span>
-                <strong>{{ formatNumberFa(activeDailyDhikrCount) }} / {{ formatNumberFa(activeDailyDhikr.count) }}</strong>
-              </div>
-              <div class="progress-track" style="height: 6px">
-                <div
-                  class="progress-fill"
-                  :style="{ width: `${Math.min(100, Math.round((activeDailyDhikrCount / activeDailyDhikr.count) * 100))}%` }"
-                />
-              </div>
-            </div>
-
-            <div class="dhikr-counter-actions">
-              <button
-                type="button"
-                class="btn btn-primary btn-sm"
-                :disabled="activeDailyDhikrCount >= activeDailyDhikr.count"
-                @click="incrementDailyDhikr(1)"
-              >
-                +۱ ذکر
-              </button>
-              <button
-                type="button"
-                class="btn btn-outline btn-sm"
-                :disabled="activeDailyDhikrCount >= activeDailyDhikr.count"
-                @click="incrementDailyDhikr(10)"
-              >
-                +۱۰
-              </button>
-              <button
-                v-if="activeDailyDhikrCount > 0"
-                type="button"
-                class="btn btn-ghost btn-sm"
-                title="شروع مجدد شمارنده"
-                aria-label="شروع مجدد شمارنده"
-                @click="resetDailyDhikr"
-              >
-                <RotateCcw :size="14" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
     </template>
   </div>
 </template>
@@ -1044,18 +911,23 @@ onActivated(() => {
 .prayer-tile {
   background: var(--bg-page);
   border: 1px solid var(--border-color);
-  border-radius: 11px;
-  padding: 12px 8px;
+  border-radius: 12px;
+  padding: 14px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 5px;
   text-align: center;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .prayer-next {
-  background: var(--primary-soft);
-  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  background: linear-gradient(145deg, #0b665e, #084d47);
+  border-color: #0e7c72;
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(11, 102, 94, 0.24);
+  transform: translateY(-2px);
 }
 
 .prayer-name {
@@ -1065,18 +937,19 @@ onActivated(() => {
 }
 
 .prayer-next .prayer-name {
-  color: var(--primary);
+  color: rgba(255, 255, 255, 0.9);
   font-weight: 700;
 }
 
 .prayer-time {
-  font-size: 1.1rem;
+  font-size: 1.12rem;
   font-weight: 800;
   color: var(--text-main);
 }
 
 .prayer-next .prayer-time {
-  color: var(--primary);
+  color: #ffffff;
+  font-size: 1.18rem;
 }
 
 /* Daily Hadith Editorial Block */
@@ -1268,6 +1141,60 @@ onActivated(() => {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.prayer-zikr-band {
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.today-dhikr-mini,
+.salavat-inline-panel {
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.today-dhikr-ar {
+  margin: 2px 0 0;
+  font-size: 1.22rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.salavat-inline-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.salavat-inline-top .zikr-phrase {
+  margin: 4px 0 0;
+  font-size: 1.18rem;
+}
+
+.salavat-inline-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 860px) {
+  .prayer-zikr-band {
+    grid-template-columns: 1fr;
+  }
 }
 
 .media-icon-box {
