@@ -59,6 +59,15 @@ const activeTab = ref<HubTab>('quran')
 const surahs = ref<QuranSurahMeta[]>([])
 const selectedSurahNum = ref(1)
 const translationEdition = ref<'fa.makarem' | 'fa.ansarian'>('fa.makarem')
+const selectedReciter = ref('ar.alafasy')
+const RECITERS = [
+  { id: 'ar.alafasy', label: 'مشاری راشد العفاسی' },
+  { id: 'ar.abdulbasitmurattal', label: 'عبدالباسط عبدالصمد (مرتل)' },
+  { id: 'ar.minshawi', label: 'محمد صدیق منشاوی' },
+  { id: 'ar.husary', label: 'محمود خلیل الحصری' },
+  { id: 'ar.parhizgar', label: 'شهریار پرهیزگار' },
+  { id: 'ar.mahermuaiqly', label: 'ماهر المعیقلی' },
+]
 const surahDetail = ref<QuranSurahDetail | null>(null)
 const loadingQuran = ref(true)
 const fontSize = ref(24)
@@ -512,7 +521,7 @@ async function loadSurah(num: number) {
   loadingQuran.value = true
   selectedSurahNum.value = num
   try {
-    surahDetail.value = await PublicApi.getQuranSurah(num, translationEdition.value)
+    surahDetail.value = await PublicApi.getQuranSurah(num, translationEdition.value, selectedReciter.value)
   } finally {
     loadingQuran.value = false
   }
@@ -640,6 +649,12 @@ onMounted(async () => {
           <select id="quran-translation-select" v-model="translationEdition" class="select" @change="loadSurah(selectedSurahNum)">
             <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
             <option value="fa.ansarian">استاد حسین انصاریان</option>
+          </select>
+        </div>
+        <div class="control-item">
+          <label for="quran-reciter-select">قاری</label>
+          <select id="quran-reciter-select" v-model="selectedReciter" class="select" @change="loadSurah(selectedSurahNum)">
+            <option v-for="r in RECITERS" :key="r.id" :value="r.id">{{ r.label }}</option>
           </select>
         </div>
         <div class="control-item">

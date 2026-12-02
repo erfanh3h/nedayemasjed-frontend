@@ -228,9 +228,12 @@ export class PublicApi {
     return this.request('/api/public/quran/surahs')
   }
 
-  static getQuranSurah(surahNumber: number, edition?: string): Promise<QuranSurahDetail> {
-    const suffix = edition ? `?edition=${encodeURIComponent(edition)}` : ''
-    return this.request(`/api/public/quran/surah/${surahNumber}${suffix}`)
+  static getQuranSurah(surahNumber: number, edition?: string, reciter?: string): Promise<QuranSurahDetail> {
+    const params = new URLSearchParams()
+    if (edition) params.set('edition', edition)
+    if (reciter) params.set('reciter', reciter)
+    const qs = params.toString()
+    return this.request(`/api/public/quran/surah/${surahNumber}${qs ? `?${qs}` : ''}`)
   }
 
   static getRecentDonations(): Promise<{
