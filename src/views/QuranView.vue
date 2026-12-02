@@ -59,13 +59,17 @@ const activeTab = ref<HubTab>('quran')
 
 // Quran state
 type QuranMode = 'surah' | 'page'
+type AudioPlayMode = 'arabic' | 'both' | 'translation'
+type PlayingStage = 'arabic' | 'translation'
+
 const quranMode = ref<QuranMode>('surah')
 const surahs = ref<QuranSurahMeta[]>([])
 const selectedSurahNum = ref(1)
 const selectedPageNum = ref(1)
 const pageInput = ref(1)
-const translationEdition = ref<'fa.makarem' | 'fa.ansarian'>('fa.makarem')
+const translationEdition = 'fa.makarem'
 const selectedReciter = ref('ar.alafasy')
+const audioPlayMode = ref<AudioPlayMode>('arabic')
 const RECITERS = [
   { id: 'ar.alafasy', label: 'مشاری راشد العفاسی' },
   { id: 'ar.abdulbasitmurattal', label: 'عبدالباسط عبدالصمد (مرتل)' },
@@ -85,6 +89,7 @@ const copiedAyahIdx = ref<number | null>(null)
 const sharedAudioRef = ref<HTMLAudioElement | null>(null)
 const activeAudioUrl = ref('')
 const playingAyahIdx = ref<number | null>(null)
+const playingStage = ref<PlayingStage>('arabic')
 const isAudioPlaying = ref(false)
 const autoAdvance = ref(true)
 const audioCurrentTime = ref(0)
@@ -96,7 +101,9 @@ const activeAyahs = computed<QuranAyah[]>(() =>
 const activePlayingAyah = computed<QuranAyah | null>(() =>
   playingAyahIdx.value !== null ? activeAyahs.value[playingAyahIdx.value] || null : null,
 )
-const hasActiveAudio = computed(() => activeAyahs.value.some((a) => Boolean(a.audio)))
+const hasActiveAudio = computed(() =>
+  activeAyahs.value.some((a) => Boolean(a.audio || a.translationAudio)),
+)
 const activeReciterLabel = computed(() => RECITERS.find((r) => r.id === selectedReciter.value)?.label || '')
 const quranProgressPercent = computed(() => {
   if (playingAyahIdx.value === null || activeAyahs.value.length === 0) return 0
@@ -155,6 +162,7 @@ function stopSharedAudio() {
   }
   activeAudioUrl.value = ''
   playingAyahIdx.value = null
+  playingStage.value = 'arabic'
   isAudioPlaying.value = false
   audioCurrentTime.value = 0
   audioDuration.value = 0
@@ -173,11 +181,23 @@ function scrollToSurahTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-async function playAyahAtIndex(idx: number) {
+function resolveStageUrl(ayah: QuranAyah, stage: PlayingStage): string {
+  return stage === 'translation' ? ayah.translationAudio || '' : ayah.audio || ''
+}
+
+async function playAyahAtIndex(idx: number, stageOverride?: PlayingStage) {
   const ayah = activeAyahs.value[idx]
-  if (!ayah?.audio) return
+  if (!ayah) return
+  const targetStage: PlayingStage =
+    stageOverride ?? (audioPlayMode.value === 'translation' ? 'translation' : 'arabic')
+  const url = resolveStageUrl(ayah, targetStage) || resolveStageUrl(ayah, targetStage === 'arabic' ? 'translation' : 'arabic')
+  if (!url) return
+
   playingAyahIdx.value = idx
-  activeAudioUrl.value = ayah.audio
+  playingStage.value = url === ayah.translationAudio ? 'translation' : 'arabic'
+  activeAudioUrl.value = url
+  audioCurrentTime.value = 0
+  audioDuration.value = 0
   await nextTick()
   if (sharedAudioRef.value) {
     sharedAudioRef.value.load()
@@ -190,7 +210,7 @@ async function playAyahAtIndex(idx: number) {
 async function toggleAyahAudio(idx: number) {
   const ayah = activeAyahs.value[idx]
   if (!ayah?.audio) return
-  if (playingAyahIdx.value === idx && sharedAudioRef.value) {
+  if (playingAyahIdx.value === idx && playingStage.value === 'arabic' && sharedAudioRef.value) {
     if (sharedAudioRef.value.paused) {
       await sharedAudioRef.value.play().catch(() => {})
     } else {
@@ -198,7 +218,21 @@ async function toggleAyahAudio(idx: number) {
     }
     return
   }
-  await playAyahAtIndex(idx)
+  await playAyahAtIndex(idx, 'arabic')
+}
+
+async function toggleAyahTranslationAudio(idx: number) {
+  const ayah = activeAyahs.value[idx]
+  if (!ayah?.translationAudio) return
+  if (playingAyahIdx.value === idx && playingStage.value === 'translation' && sharedAudioRef.value) {
+    if (sharedAudioRef.value.paused) {
+      await sharedAudioRef.value.play().catch(() => {})
+    } else {
+      sharedAudioRef.value.pause()
+    }
+    return
+  }
+  await playAyahAtIndex(idx, 'translation')
 }
 
 async function playAllActiveAyahs() {
@@ -207,31 +241,50 @@ async function playAllActiveAyahs() {
     return
   }
   autoAdvance.value = true
-  const firstIdx = activeAyahs.value.findIndex((a) => Boolean(a.audio))
+  const startStage: PlayingStage = audioPlayMode.value === 'translation' ? 'translation' : 'arabic'
+  const firstIdx = activeAyahs.value.findIndex((a) => Boolean(resolveStageUrl(a, startStage)))
   if (firstIdx !== -1) {
-    await playAyahAtIndex(firstIdx)
+    await playAyahAtIndex(firstIdx, startStage)
   }
 }
 
 async function stepAyahAudio(delta: -1 | 1) {
   if (playingAyahIdx.value === null) return
+  const stage: PlayingStage = audioPlayMode.value === 'translation' ? 'translation' : 'arabic'
   let nextIdx = playingAyahIdx.value + delta
-  while (nextIdx >= 0 && nextIdx < activeAyahs.value.length && !activeAyahs.value[nextIdx].audio) {
+  while (nextIdx >= 0 && nextIdx < activeAyahs.value.length && !resolveStageUrl(activeAyahs.value[nextIdx], stage)) {
     nextIdx += delta
   }
   if (nextIdx >= 0 && nextIdx < activeAyahs.value.length) {
-    await playAyahAtIndex(nextIdx)
+    await playAyahAtIndex(nextIdx, stage)
   }
 }
 
 async function handleAyahAudioEnded() {
   isAudioPlaying.value = false
-  if (!autoAdvance.value || playingAyahIdx.value === null) return
+  if (playingAyahIdx.value === null) return
+  const curAyah = activeAyahs.value[playingAyahIdx.value]
+
+  // If playing Arabic first and mode is 'both', seamlessly play the Persian translation next
+  if (playingStage.value === 'arabic' && audioPlayMode.value === 'both' && curAyah?.translationAudio) {
+    await playAyahAtIndex(playingAyahIdx.value, 'translation')
+    return
+  }
+
+  if (!autoAdvance.value) return
+  const nextStage: PlayingStage = audioPlayMode.value === 'translation' ? 'translation' : 'arabic'
   for (let i = playingAyahIdx.value + 1; i < activeAyahs.value.length; i++) {
-    if (activeAyahs.value[i].audio) {
-      await playAyahAtIndex(i)
+    if (resolveStageUrl(activeAyahs.value[i], nextStage)) {
+      await playAyahAtIndex(i, nextStage)
       return
     }
+  }
+}
+
+async function handleAyahAudioError() {
+  isAudioPlaying.value = false
+  if (autoAdvance.value && playingAyahIdx.value !== null) {
+    await handleAyahAudioEnded()
   }
 }
 
@@ -649,7 +702,7 @@ async function loadSurah(num: number) {
   loadingQuran.value = true
   selectedSurahNum.value = num
   try {
-    surahDetail.value = await PublicApi.getQuranSurah(num, translationEdition.value, selectedReciter.value)
+    surahDetail.value = await PublicApi.getQuranSurah(num, translationEdition, selectedReciter.value)
   } finally {
     loadingQuran.value = false
   }
@@ -662,7 +715,7 @@ async function loadPage(pageNum: number) {
   selectedPageNum.value = safePage
   pageInput.value = safePage
   try {
-    pageDetail.value = await PublicApi.getQuranPage(safePage, translationEdition.value, selectedReciter.value)
+    pageDetail.value = await PublicApi.getQuranPage(safePage, translationEdition, selectedReciter.value)
   } finally {
     loadingQuran.value = false
   }
@@ -812,9 +865,24 @@ onMounted(async () => {
               بر اساس صفحه مصحف (۱ تا ۶۰۴)
             </button>
           </div>
-          <span v-if="quranMode === 'page' && pageDetail" class="muted small tabular">
-            صفحه {{ toPersianDigits(pageDetail.page) }} از ۶۰۴ • جزء {{ toPersianDigits(pageDetail.juz) }}
-          </span>
+
+          <div class="quran-reading-tools">
+            <div class="zoom-row">
+              <button type="button" class="btn btn-outline btn-sm" aria-label="کاهش اندازه خط عربی" @click="fontSize = Math.max(18, fontSize - 2)">A-</button>
+              <span class="tabular muted small">{{ toPersianDigits(fontSize) }}px</span>
+              <button type="button" class="btn btn-outline btn-sm" aria-label="افزایش اندازه خط عربی" @click="fontSize = Math.min(36, fontSize + 2)">A+</button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                :aria-pressed="showQuranTranslation"
+                @click="showQuranTranslation = !showQuranTranslation"
+              >
+                <Eye v-if="showQuranTranslation" :size="14" aria-hidden="true" />
+                <EyeOff v-else :size="14" aria-hidden="true" />
+                <span>{{ showQuranTranslation ? 'مخفی‌کردن ترجمه' : 'نمایش ترجمه' }}</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="controls-bar">
@@ -868,37 +936,19 @@ onMounted(async () => {
           </div>
 
           <div class="control-item">
-            <label for="quran-translation-select">مترجم فارسی</label>
-            <select id="quran-translation-select" v-model="translationEdition" class="select" @change="reloadCurrentQuran">
-              <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
-              <option value="fa.ansarian">استاد حسین انصاریان</option>
-            </select>
-          </div>
-
-          <div class="control-item">
-            <label for="quran-reciter-select">قاری</label>
+            <label for="quran-reciter-select">قاری تلاوت</label>
             <select id="quran-reciter-select" v-model="selectedReciter" class="select" @change="reloadCurrentQuran">
               <option v-for="r in RECITERS" :key="r.id" :value="r.id">{{ r.label }}</option>
             </select>
           </div>
 
           <div class="control-item">
-            <label>تنظیمات خوانش</label>
-            <div class="zoom-row">
-              <button type="button" class="btn btn-outline btn-sm" aria-label="کاهش اندازه خط عربی" @click="fontSize = Math.max(18, fontSize - 2)">A-</button>
-              <span class="tabular">{{ toPersianDigits(fontSize) }}px</span>
-              <button type="button" class="btn btn-outline btn-sm" aria-label="افزایش اندازه خط عربی" @click="fontSize = Math.min(36, fontSize + 2)">A+</button>
-              <button
-                type="button"
-                class="btn btn-outline btn-sm"
-                :aria-pressed="showQuranTranslation"
-                @click="showQuranTranslation = !showQuranTranslation"
-              >
-                <Eye v-if="showQuranTranslation" :size="14" aria-hidden="true" />
-                <EyeOff v-else :size="14" aria-hidden="true" />
-                <span>{{ showQuranTranslation ? 'مخفی‌کردن ترجمه' : 'نمایش ترجمه' }}</span>
-              </button>
-            </div>
+            <label for="quran-audio-mode-select">حالت پخش و ترجمه گویا</label>
+            <select id="quran-audio-mode-select" v-model="audioPlayMode" class="select">
+              <option value="arabic">فقط تلاوت عربی</option>
+              <option value="both">تلاوت عربی + ترجمه گویا (مکارم - کبیری)</option>
+              <option value="translation">فقط ترجمه گویا (مکارم - کبیری)</option>
+            </select>
           </div>
         </div>
       </div>
@@ -912,6 +962,7 @@ onMounted(async () => {
           <div class="dua-badges">
             <span class="badge badge-primary">سوره شماره {{ toPersianDigits(surahDetail.number) }}</span>
             <span class="badge badge-neutral">{{ toPersianDigits(surahDetail.ayahs.length) }} آیه</span>
+            <span class="badge badge-neutral">ترجمه آیت‌الله مکارم شیرازی</span>
             <span v-if="activeReciterLabel" class="badge badge-accent">قاری: {{ activeReciterLabel }}</span>
           </div>
           <h2 class="surah-arabic">{{ surahDetail.name }}</h2>
@@ -935,6 +986,7 @@ onMounted(async () => {
             <span class="badge badge-primary">صفحه {{ toPersianDigits(pageDetail.page) }} از ۶۰۴</span>
             <span class="badge badge-neutral">جزء {{ toPersianDigits(pageDetail.juz) }}</span>
             <span class="badge badge-neutral">{{ toPersianDigits(pageDetail.ayahs.length) }} آیه</span>
+            <span class="badge badge-neutral">ترجمه آیت‌الله مکارم شیرازی</span>
             <span v-if="activeReciterLabel" class="badge badge-accent">قاری: {{ activeReciterLabel }}</span>
           </div>
           <h2 class="surah-arabic">صفحه {{ toPersianDigits(pageDetail.page) }} مصحف شریف</h2>
@@ -964,11 +1016,12 @@ onMounted(async () => {
           @play="isAudioPlaying = true"
           @pause="isAudioPlaying = false"
           @ended="handleAyahAudioEnded"
+          @error="handleAyahAudioError"
           @timeupdate="onAudioTimeUpdate"
           @loadedmetadata="onAudioLoadedMetadata"
         />
 
-        <div v-if="activeAudioUrl" class="shared-audio-bar" role="region" aria-label="پخش‌کننده تلاوت آیه">
+        <div v-if="activeAudioUrl" class="shared-audio-bar" role="region" aria-label="پخش‌کننده تلاوت و ترجمه آیه">
           <div class="shared-audio-progress-line" :style="{ width: `${quranProgressPercent}%` }" aria-hidden="true" />
 
           <div class="shared-audio-main">
@@ -976,7 +1029,7 @@ onMounted(async () => {
               <button
                 type="button"
                 class="player-play-circle"
-                :aria-label="isAudioPlaying ? 'توقف موقت تلاوت' : 'ادامه پخش تلاوت'"
+                :aria-label="isAudioPlaying ? 'توقف موقت' : 'ادامه پخش'"
                 @click="toggleCurrentPlayPause"
               >
                 <Pause v-if="isAudioPlaying" :size="17" aria-hidden="true" />
@@ -1004,7 +1057,9 @@ onMounted(async () => {
 
             <div class="shared-audio-info">
               <div class="shared-audio-meta">
-                <Volume2 :size="15" aria-hidden="true" />
+                <span class="stage-pill" :class="playingStage === 'translation' ? 'stage-fa' : 'stage-ar'">
+                  {{ playingStage === 'translation' ? 'ترجمه گویا (کبیری)' : 'تلاوت عربی' }}
+                </span>
                 <span>
                   <template v-if="quranMode === 'page' && activePlayingAyah?.surahName">
                     {{ activePlayingAyah.surahName.replace('سُورَةُ ', 'سوره ') }} • آیه {{ toPersianDigits(activePlayingAyah.numberInSurah) }}
@@ -1014,7 +1069,7 @@ onMounted(async () => {
                     {{ toPersianDigits(activeAyahs.length) }}
                   </template>
                 </span>
-                <span class="shared-audio-reciter muted">• {{ activeReciterLabel }}</span>
+                <span v-if="playingStage === 'arabic'" class="shared-audio-reciter muted">• {{ activeReciterLabel }}</span>
               </div>
               <div class="shared-audio-scrubber" dir="ltr">
                 <span class="time-label tabular">{{ formatAudioTime(audioCurrentTime) }}</span>
@@ -1025,7 +1080,7 @@ onMounted(async () => {
                   :max="audioDuration || 1"
                   step="0.1"
                   :value="audioCurrentTime"
-                  aria-label="نوار پیشرفت تلاوت آیه"
+                  aria-label="نوار پیشرفت صوت"
                   @input="seekAudio"
                 />
                 <span class="time-label tabular">{{ formatAudioTime(audioDuration) }}</span>
@@ -1033,6 +1088,32 @@ onMounted(async () => {
             </div>
 
             <div class="shared-audio-controls">
+              <div class="dock-mode-pills" role="group" aria-label="حالت پخش صوت">
+                <button
+                  type="button"
+                  class="dock-mode-btn"
+                  :class="{ active: audioPlayMode === 'arabic' }"
+                  @click="audioPlayMode = 'arabic'"
+                >
+                  تلاوت
+                </button>
+                <button
+                  type="button"
+                  class="dock-mode-btn"
+                  :class="{ active: audioPlayMode === 'both' }"
+                  @click="audioPlayMode = 'both'"
+                >
+                  تلاوت + ترجمه
+                </button>
+                <button
+                  type="button"
+                  class="dock-mode-btn"
+                  :class="{ active: audioPlayMode === 'translation' }"
+                  @click="audioPlayMode = 'translation'"
+                >
+                  ترجمه
+                </button>
+              </div>
               <button
                 type="button"
                 class="btn btn-sm"
@@ -1041,7 +1122,7 @@ onMounted(async () => {
                 @click="autoAdvance = !autoAdvance"
               >
                 <Repeat :size="14" aria-hidden="true" />
-                <span>پخش پیوسته</span>
+                <span>پیوسته</span>
               </button>
               <button
                 type="button"
@@ -1083,25 +1164,47 @@ onMounted(async () => {
                     <span>{{ copiedAyahIdx === idx ? 'کپی شد' : 'کپی' }}</span>
                   </button>
                   <button
+                    v-if="ayah.translationAudio"
+                    type="button"
+                    class="btn btn-outline btn-sm ayah-play-btn ayah-trans-btn"
+                    :class="{ 'is-playing-trans': playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying }"
+                    :aria-label="
+                      playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying
+                        ? `توقف ترجمه گویا آیه ${toPersianDigits(ayah.numberInSurah)}`
+                        : `پخش ترجمه گویا آیه ${toPersianDigits(ayah.numberInSurah)}`
+                    "
+                    @click="toggleAyahTranslationAudio(idx)"
+                  >
+                    <Pause v-if="playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying" :size="14" aria-hidden="true" />
+                    <Volume2 v-else :size="14" aria-hidden="true" />
+                    <span>{{ playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying ? 'توقف ترجمه' : 'ترجمه گویا' }}</span>
+                  </button>
+                  <button
                     v-if="ayah.audio"
                     type="button"
                     class="btn btn-outline btn-sm ayah-play-btn"
-                    :class="{ 'is-playing': playingAyahIdx === idx && isAudioPlaying }"
+                    :class="{ 'is-playing': playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying }"
                     :aria-label="
-                      playingAyahIdx === idx && isAudioPlaying
+                      playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying
                         ? `توقف تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
                         : `پخش تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
                     "
                     @click="toggleAyahAudio(idx)"
                   >
-                    <Pause v-if="playingAyahIdx === idx && isAudioPlaying" :size="14" aria-hidden="true" />
+                    <Pause v-if="playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying" :size="14" aria-hidden="true" />
                     <Play v-else :size="14" aria-hidden="true" />
-                    <span>{{ playingAyahIdx === idx && isAudioPlaying ? 'توقف' : 'پخش تلاوت' }}</span>
+                    <span>{{ playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying ? 'توقف' : 'پخش تلاوت' }}</span>
                   </button>
                 </div>
               </div>
               <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">{{ ayah.arabic }}</p>
-              <p v-if="showQuranTranslation" class="ayah-fa">{{ ayah.translation }}</p>
+              <p
+                v-if="showQuranTranslation"
+                class="ayah-fa"
+                :class="{ 'is-playing-fa': playingAyahIdx === idx && playingStage === 'translation' }"
+              >
+                {{ ayah.translation }}
+              </p>
             </div>
           </template>
         </div>
@@ -1881,7 +1984,7 @@ onMounted(async () => {
 }
 .controls-bar {
   display: grid;
-  grid-template-columns: minmax(180px, 1.3fr) minmax(160px, 1fr) minmax(165px, 1fr) auto;
+  grid-template-columns: minmax(200px, 1.25fr) minmax(175px, 1fr) minmax(210px, 1.1fr);
   gap: 14px;
   align-items: end;
 }
@@ -1897,6 +2000,69 @@ onMounted(async () => {
   gap: 14px;
   align-items: end;
 }
+.quran-reading-tools {
+  display: flex;
+  align-items: center;
+}
+.stage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.stage-pill.stage-ar {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.stage-pill.stage-fa {
+  background: var(--accent-soft);
+  color: #8f6518;
+}
+[data-theme='dark'] .stage-pill.stage-fa {
+  color: var(--accent);
+}
+.dock-mode-pills {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  gap: 2px;
+}
+.dock-mode-btn {
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.dock-mode-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+[data-theme='dark'] .dock-mode-btn.active {
+  color: #042f2e;
+}
+.ayah-trans-btn.is-playing-trans {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: #8f6518;
+}
+[data-theme='dark'] .ayah-trans-btn.is-playing-trans {
+  color: var(--accent);
+}
+.ayah-fa.is-playing-fa {
+  color: var(--text-main);
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--accent);
+}
 @media (max-width: 1080px) {
   .controls-bar {
     grid-template-columns: 1fr 1fr;
@@ -1910,6 +2076,23 @@ onMounted(async () => {
 @media (max-width: 640px) {
   .controls-bar {
     grid-template-columns: 1fr;
+  }
+  .surah-sheet {
+    padding: 18px 14px;
+  }
+  .mode-switch {
+    width: 100%;
+  }
+  .mode-switch-btn {
+    flex: 1 1 0;
+    text-align: center;
+    font-size: 0.79rem;
+    padding: 7px 10px;
+  }
+  .shared-audio-controls {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
   }
 }
 .control-item {
