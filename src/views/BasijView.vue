@@ -86,7 +86,7 @@ onMounted(async () => {
 
     <div v-else class="grid grid-3">
       <div v-for="p in paginatedPrograms" :key="p.id" class="card card-interactive prog-card">
-        <img v-if="p.cover_image_url" :src="resolveMediaUrl(p.cover_image_url)" :alt="p.title" class="thumb" />
+        <img v-if="p.cover_image_url" :src="resolveMediaUrl(p.cover_image_url)" :alt="p.title" class="thumb" loading="lazy" decoding="async" />
         <div style="display: flex; gap: 6px; flex-wrap: wrap">
           <span class="badge">{{ p.category }}</span>
           <span v-if="p.badge" class="badge badge-accent">{{ p.badge }}</span>

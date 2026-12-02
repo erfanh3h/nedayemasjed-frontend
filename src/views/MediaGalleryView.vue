@@ -16,6 +16,7 @@ import PaginationBar from '../components/PaginationBar.vue'
 import { PublicApi } from '../services/api'
 import type { MediaItem } from '../types'
 import { formatJalaliDate, formatNumberFa, mediaCategoryLabel, mediaTypeLabel, resolveMediaUrl } from '../utils/format'
+import { useDialogA11y } from '../utils/useDialogA11y'
 
 defineOptions({ name: 'MediaGalleryView' })
 
@@ -27,6 +28,11 @@ const mediaType = ref('')
 const categoryFilter = ref('')
 const search = ref('')
 const lightboxItem = ref<MediaItem | null>(null)
+const lightboxRef = ref<HTMLElement | null>(null)
+const isLightboxOpen = computed(() => Boolean(lightboxItem.value))
+useDialogA11y(isLightboxOpen, lightboxRef, () => {
+  lightboxItem.value = null
+})
 
 const filters = [
   { key: '', label: 'همه' },
@@ -103,6 +109,7 @@ onMounted(loadMedia)
           <input
             v-model="search"
             class="filter-search-input"
+            aria-label="جستجو در آرشیو رسانه‌ای"
             placeholder="جستجو در عنوان یا توضیحات رسانه..."
           />
           <button
@@ -173,10 +180,16 @@ onMounted(loadMedia)
 
     <div v-else class="grid grid-3">
       <div v-for="m in paginatedItems" :key="m.id" class="card card-interactive media-card">
-        <div v-if="m.media_type === 'image'" class="img-wrap" @click="lightboxItem = m">
-          <img :src="resolveMediaUrl(m.url)" :alt="m.title" class="media-img" />
-          <span class="zoom-badge"><Maximize2 :size="14" /></span>
-        </div>
+        <button
+          v-if="m.media_type === 'image'"
+          type="button"
+          class="img-wrap"
+          :aria-label="`بزرگنمایی ${m.title}`"
+          @click="lightboxItem = m"
+        >
+          <img :src="resolveMediaUrl(m.url)" :alt="m.title" class="media-img" loading="lazy" decoding="async" />
+          <span class="zoom-badge" aria-hidden="true"><Maximize2 :size="14" /></span>
+        </button>
         <video v-else-if="m.media_type === 'video'" controls :src="resolveMediaUrl(m.url)" class="media-video" />
         <div v-else-if="m.media_type === 'audio'" class="audio-wrap">
           <Music :size="28" color="var(--primary)" />
@@ -205,9 +218,9 @@ onMounted(loadMedia)
     </div>
 
     <!-- Image Lightbox -->
-    <div v-if="lightboxItem" class="lightbox" @click.self="lightboxItem = null">
+    <div v-if="lightboxItem" ref="lightboxRef" class="lightbox" role="dialog" aria-modal="true" :aria-label="lightboxItem.title" tabindex="-1" @click.self="lightboxItem = null">
       <div class="lightbox-inner">
-        <button class="lightbox-close" @click="lightboxItem = null"><X :size="20" /></button>
+        <button type="button" class="lightbox-close" aria-label="بستن" @click="lightboxItem = null"><X :size="20" aria-hidden="true" /></button>
         <img :src="resolveMediaUrl(lightboxItem.url)" :alt="lightboxItem.title" />
         <div class="lightbox-caption">{{ lightboxItem.title }}</div>
       </div>
@@ -400,6 +413,12 @@ onMounted(loadMedia)
 
 .img-wrap {
   position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: inherit;
   cursor: zoom-in;
 }
 

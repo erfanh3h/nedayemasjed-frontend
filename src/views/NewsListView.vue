@@ -126,6 +126,7 @@ onMounted(() => {
           <input
             v-model="search"
             class="filter-search-input"
+            aria-label="جستجو در اخبار"
             placeholder="جستجو در عنوان یا خلاصه خبر..."
             @keyup.enter="loadPosts"
           />
@@ -198,7 +199,7 @@ onMounted(() => {
 
     <div v-else class="grid grid-3" style="margin-top: 22px">
       <RouterLink v-for="post in paginatedPosts" :key="post.id" :to="`/news/${post.slug}`" class="card card-interactive post-item">
-        <img v-if="postThumbUrl(post)" :src="postThumbUrl(post)" :alt="post.title" class="thumb" />
+        <img v-if="postThumbUrl(post)" :src="postThumbUrl(post)" :alt="post.title" class="thumb" loading="lazy" decoding="async" />
         <div v-else class="thumb-placeholder">
           <Newspaper :size="22" />
           <span>{{ resolveCategoryLabel(post.category) }}</span>

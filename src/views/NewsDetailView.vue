@@ -18,11 +18,13 @@ import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import type { PostAttachment, PostItem } from '../types'
 import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
+import { useDialogA11y } from '../utils/useDialogA11y'
 
 const route = useRoute()
 const post = ref<PostItem | null>(null)
 const loading = ref(true)
 const lightboxIndex = ref<number | null>(null)
+const lightboxRef = ref<HTMLElement | null>(null)
 
 const readingMinutes = computed(() => {
   const words = (post.value?.content || '').split(/\s+/).filter(Boolean).length
@@ -61,6 +63,11 @@ const lightboxImages = computed(() => {
 const currentLightbox = computed(() => {
   if (lightboxIndex.value === null) return null
   return lightboxImages.value[lightboxIndex.value] || null
+})
+
+const isLightboxOpen = computed(() => Boolean(currentLightbox.value))
+useDialogA11y(isLightboxOpen, lightboxRef, () => {
+  lightboxIndex.value = null
 })
 
 function openLightboxByUrl(rawUrl: string) {
@@ -105,7 +112,7 @@ onMounted(async () => {
       <!-- Channel Post Header -->
       <div class="channel-head">
         <div class="channel-avatar">
-          <img src="/logo.jpg" alt="کانال ندای مسجد" />
+          <img src="/logo.jpg" alt="کانال ندای مسجد" loading="lazy" decoding="async" />
         </div>
         <div class="channel-meta-col">
           <div class="channel-name-row">
@@ -130,24 +137,32 @@ onMounted(async () => {
       <p v-if="post.summary" class="lead">{{ post.summary }}</p>
 
       <!-- Cover Image -->
-      <div v-if="post.cover_image_url" class="cover-wrap" @click="openLightboxByUrl(post.cover_image_url)">
+      <button
+        v-if="post.cover_image_url"
+        type="button"
+        class="cover-wrap"
+        :aria-label="`بزرگنمایی تصویر ${post.title}`"
+        @click="openLightboxByUrl(post.cover_image_url)"
+      >
         <img :src="resolveMediaUrl(post.cover_image_url)" :alt="post.title" class="cover" />
-        <span class="zoom-badge" title="بزرگنمایی"><Maximize2 :size="15" /></span>
-      </div>
+        <span class="zoom-badge" title="بزرگنمایی" aria-hidden="true"><Maximize2 :size="15" /></span>
+      </button>
 
       <!-- Channel Album (Images) -->
       <div v-if="imageAttachments.length" class="media-album" :class="{ 'single-album': imageAttachments.length === 1 }">
-        <div
+        <button
           v-for="img in imageAttachments"
           :key="img.id || img.url"
+          type="button"
           class="album-tile"
+          :aria-label="`بزرگنمایی ${img.caption || img.title || post.title}`"
           @click="openLightboxByUrl(img.url)"
         >
-          <img :src="resolveMediaUrl(img.url)" :alt="img.title || post.title" class="album-img" loading="lazy" />
+          <img :src="resolveMediaUrl(img.url)" :alt="img.title || post.title" class="album-img" loading="lazy" decoding="async" />
           <div v-if="img.caption || img.title" class="album-caption">
             {{ img.caption || img.title }}
           </div>
-        </div>
+        </button>
       </div>
 
       <!-- Video Attachments -->
@@ -227,7 +242,7 @@ onMounted(async () => {
     <div v-else class="card empty-state">مطلب مورد نظر یافت نشد.</div>
 
     <!-- Image Lightbox Modal -->
-    <div v-if="currentLightbox" class="lightbox" @click.self="lightboxIndex = null">
+    <div v-if="currentLightbox" ref="lightboxRef" class="lightbox" role="dialog" aria-modal="true" :aria-label="currentLightbox.title" tabindex="-1" @click.self="lightboxIndex = null">
       <div class="lightbox-inner">
         <button type="button" class="lightbox-close" aria-label="بستن" @click="lightboxIndex = null"><X :size="20" /></button>
         <button
@@ -351,6 +366,12 @@ onMounted(async () => {
 
 .cover-wrap {
   position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: inherit;
   cursor: zoom-in;
 }
 
@@ -393,6 +414,10 @@ onMounted(async () => {
 
 .album-tile {
   position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: inherit;
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--border-color);

@@ -482,6 +482,7 @@ onActivated(() => {
                 :alt="evt.title"
                 class="event-img"
                 loading="lazy"
+                decoding="async"
               />
             </div>
             <div class="meta-inline">
@@ -558,6 +559,8 @@ onActivated(() => {
                 :src="postThumbUrl(post)"
                 :alt="post.title"
                 class="post-thumb"
+                loading="lazy"
+                decoding="async"
               />
               <div v-else class="post-placeholder">
                 <Newspaper :size="22" />
@@ -601,7 +604,7 @@ onActivated(() => {
         <div class="grid grid-3">
           <div v-for="fig in bundle.figures.slice(0, sec.limit || 6)" :key="fig.id" class="card figure-card">
             <div class="figure-head">
-              <img v-if="fig.photo_url" :src="resolveMediaUrl(fig.photo_url)" :alt="fig.full_name" class="figure-avatar" />
+              <img v-if="fig.photo_url" :src="resolveMediaUrl(fig.photo_url)" :alt="fig.full_name" class="figure-avatar" loading="lazy" decoding="async" />
               <div v-else class="figure-avatar-fallback">{{ fig.full_name.slice(0, 1) }}</div>
               <div>
                 <h3 class="figure-name">{{ fig.full_name }}</h3>

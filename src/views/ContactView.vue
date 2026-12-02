@@ -111,24 +111,24 @@ async function lookupTracking() {
           <template v-if="!appStore.user">
             <div class="grid-inputs">
               <div class="field">
-                <label>نام و نام خانوادگی *</label>
-                <input v-model="guestName" class="input" required placeholder="نام شما" />
+                <label for="contact-name">نام و نام خانوادگی *</label>
+                <input id="contact-name" v-model="guestName" class="input" required placeholder="نام شما" />
               </div>
               <div class="field">
-                <label>شماره موبایل *</label>
-                <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
+                <label for="contact-mobile">شماره موبایل *</label>
+                <input id="contact-mobile" v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
               </div>
             </div>
           </template>
 
           <div class="field">
-            <label>موضوع *</label>
-            <input v-model="subject" class="input" required placeholder="موضوع پیام" />
+            <label for="contact-subject">موضوع *</label>
+            <input id="contact-subject" v-model="subject" class="input" required placeholder="موضوع پیام" />
           </div>
 
           <div class="field">
-            <label>متن پیام *</label>
-            <textarea v-model="message" class="textarea" rows="4" required placeholder="متن کامل..." />
+            <label for="contact-message">متن پیام *</label>
+            <textarea id="contact-message" v-model="message" class="textarea" rows="4" required placeholder="متن کامل..." />
           </div>
 
           <button type="submit" class="btn btn-primary" :disabled="submitting">
@@ -143,7 +143,7 @@ async function lookupTracking() {
         <p class="muted">کد پیگیری ثبت‌نام رویداد (<code>NDY-EV-...</code>) یا پرداخت نذورات (<code>NDY-PAY-...</code>) را وارد کنید.</p>
 
         <div class="track-row">
-          <input v-model="trackInput" class="input" dir="ltr" placeholder="NDY-PAY-XXXXXXXX" @keyup.enter="lookupTracking" />
+          <input v-model="trackInput" class="input" dir="ltr" aria-label="کد پیگیری" placeholder="NDY-PAY-XXXXXXXX" @keyup.enter="lookupTracking" />
           <button class="btn btn-primary" :disabled="trackLoading" @click="lookupTracking">
             <Search :size="16" /> استعلام
           </button>
@@ -173,7 +173,7 @@ async function lookupTracking() {
       <div class="grid grid-3">
         <div v-for="fig in figures" :key="fig.id" class="card">
           <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 10px">
-            <img v-if="fig.photo_url" :src="resolveMediaUrl(fig.photo_url)" :alt="fig.full_name" style="width: 48px; height: 48px; border-radius: 12px; object-fit: cover" />
+            <img v-if="fig.photo_url" :src="resolveMediaUrl(fig.photo_url)" :alt="fig.full_name" loading="lazy" decoding="async" style="width: 48px; height: 48px; border-radius: 12px; object-fit: cover" />
             <div>
               <strong>{{ fig.full_name }}</strong>
               <div><span class="badge">{{ fig.role_title }}</span></div>

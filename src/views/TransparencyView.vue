@@ -289,8 +289,8 @@ onMounted(loadReport)
     <div class="card filters-card no-print">
       <div class="filters-grid">
         <div class="filter-field">
-          <label>بخش گزارش</label>
-          <select v-model="purpose" class="select" @change="loadReport">
+          <label for="tr-purpose">بخش گزارش</label>
+          <select id="tr-purpose" v-model="purpose" class="select" @change="loadReport">
             <option value="">همه حمایت‌ها (پویش‌ها + رویدادها)</option>
             <option value="donation">فقط نذورات و پویش‌ها</option>
             <option value="event">فقط شهریه رویدادها</option>

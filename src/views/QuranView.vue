@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   BookCheck,
@@ -17,12 +17,15 @@ import {
   HeartHandshake,
   ImageDown,
   Link2,
+  Pause,
+  Play,
   RotateCcw,
   Scale,
   Search,
   Send,
   Share2,
   Sparkles,
+  Volume2,
 } from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
 import {
@@ -59,6 +62,45 @@ const translationEdition = ref<'fa.makarem' | 'fa.ansarian'>('fa.makarem')
 const surahDetail = ref<QuranSurahDetail | null>(null)
 const loadingQuran = ref(true)
 const fontSize = ref(24)
+
+// Single shared audio player state for Quran ayahs
+const sharedAudioRef = ref<HTMLAudioElement | null>(null)
+const activeAudioUrl = ref('')
+const playingAyahNum = ref<number | null>(null)
+const isAudioPlaying = ref(false)
+
+function stopSharedAudio() {
+  if (sharedAudioRef.value) {
+    sharedAudioRef.value.pause()
+    sharedAudioRef.value.currentTime = 0
+  }
+  activeAudioUrl.value = ''
+  playingAyahNum.value = null
+  isAudioPlaying.value = false
+}
+
+async function toggleAyahAudio(ayah: { numberInSurah: number; audio?: string }) {
+  if (!ayah.audio) return
+  if (playingAyahNum.value === ayah.numberInSurah && sharedAudioRef.value) {
+    if (sharedAudioRef.value.paused) {
+      await sharedAudioRef.value.play().catch(() => {})
+    } else {
+      sharedAudioRef.value.pause()
+    }
+    return
+  }
+  playingAyahNum.value = ayah.numberInSurah
+  activeAudioUrl.value = ayah.audio
+  await nextTick()
+  if (sharedAudioRef.value) {
+    sharedAudioRef.value.load()
+    await sharedAudioRef.value.play().catch(() => {})
+  }
+}
+
+onBeforeUnmount(() => {
+  stopSharedAudio()
+})
 
 // Sahifa Sajjadiya reader state (lazy-loaded 54 Duas — Quran-like reader)
 const sahifaDuas = ref<SahifaDua[]>([])
@@ -466,6 +508,7 @@ async function sendSalavat(amount = 1) {
 }
 
 async function loadSurah(num: number) {
+  stopSharedAudio()
   loadingQuran.value = true
   selectedSurahNum.value = num
   try {
@@ -580,8 +623,9 @@ onMounted(async () => {
     <template v-if="activeTab === 'quran'">
       <div class="card controls-bar">
         <div class="control-item">
-          <label>انتخاب سوره</label>
+          <label for="quran-surah-select">انتخاب سوره</label>
           <select
+            id="quran-surah-select"
             class="select"
             :value="selectedSurahNum"
             @change="loadSurah(Number(($event.target as HTMLSelectElement).value))"
@@ -592,8 +636,8 @@ onMounted(async () => {
           </select>
         </div>
         <div class="control-item">
-          <label>مترجم فارسی</label>
-          <select v-model="translationEdition" class="select" @change="loadSurah(selectedSurahNum)">
+          <label for="quran-translation-select">مترجم فارسی</label>
+          <select id="quran-translation-select" v-model="translationEdition" class="select" @change="loadSurah(selectedSurahNum)">
             <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
             <option value="fa.ansarian">استاد حسین انصاریان</option>
           </select>
@@ -601,9 +645,9 @@ onMounted(async () => {
         <div class="control-item">
           <label>اندازه خط عربی</label>
           <div class="zoom-row">
-            <button type="button" class="btn btn-outline btn-sm" @click="fontSize = Math.max(18, fontSize - 2)">A-</button>
+            <button type="button" class="btn btn-outline btn-sm" aria-label="کاهش اندازه خط عربی" @click="fontSize = Math.max(18, fontSize - 2)">A-</button>
             <span class="tabular">{{ toPersianDigits(fontSize) }}px</span>
-            <button type="button" class="btn btn-outline btn-sm" @click="fontSize = Math.min(36, fontSize + 2)">A+</button>
+            <button type="button" class="btn btn-outline btn-sm" aria-label="افزایش اندازه خط عربی" @click="fontSize = Math.min(36, fontSize + 2)">A+</button>
           </div>
         </div>
       </div>
@@ -619,11 +663,42 @@ onMounted(async () => {
           </p>
         </div>
 
+        <div v-if="activeAudioUrl" class="shared-audio-bar" role="region" aria-label="پخش‌کننده تلاوت آیه">
+          <div class="shared-audio-meta">
+            <Volume2 :size="16" aria-hidden="true" />
+            <span>در حال پخش آیه {{ playingAyahNum ? toPersianDigits(playingAyahNum) : '' }}</span>
+          </div>
+          <audio
+            ref="sharedAudioRef"
+            :src="activeAudioUrl"
+            controls
+            class="ayah-audio"
+            @play="isAudioPlaying = true"
+            @pause="isAudioPlaying = false"
+            @ended="isAudioPlaying = false"
+          />
+        </div>
+
         <div class="ayah-list">
           <div v-for="ayah in surahDetail.ayahs" :key="ayah.numberInSurah" class="ayah-row">
             <div class="ayah-top">
               <span class="ayah-num">آیه {{ toPersianDigits(ayah.numberInSurah) }}</span>
-              <audio v-if="ayah.audio" :src="ayah.audio" controls preload="none" class="ayah-audio" />
+              <button
+                v-if="ayah.audio"
+                type="button"
+                class="btn btn-outline btn-sm ayah-play-btn"
+                :class="{ 'is-playing': playingAyahNum === ayah.numberInSurah && isAudioPlaying }"
+                :aria-label="
+                  playingAyahNum === ayah.numberInSurah && isAudioPlaying
+                    ? `توقف تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
+                    : `پخش تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
+                "
+                @click="toggleAyahAudio(ayah)"
+              >
+                <Pause v-if="playingAyahNum === ayah.numberInSurah && isAudioPlaying" :size="14" aria-hidden="true" />
+                <Play v-else :size="14" aria-hidden="true" />
+                <span>{{ playingAyahNum === ayah.numberInSurah && isAudioPlaying ? 'توقف' : 'پخش تلاوت' }}</span>
+              </button>
             </div>
             <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">{{ ayah.arabic }}</p>
             <p class="ayah-fa">{{ ayah.translation }}</p>
@@ -681,6 +756,7 @@ onMounted(async () => {
                   max="603"
                   class="input lookup-input"
                   dir="ltr"
+                  aria-label="شماره صفحه مصحف"
                   placeholder="مثلاً 297"
                   @keyup.enter="lookupEstekharehByPage"
                 />
@@ -851,8 +927,9 @@ onMounted(async () => {
 
         <div class="controls-bar-inner">
           <div class="control-item">
-            <label>انتخاب از ۵۴ دعای صحیفه</label>
+            <label for="sahifa-dua-select">انتخاب از ۵۴ دعای صحیفه</label>
             <select
+              id="sahifa-dua-select"
               class="select"
               :value="selectedDua?.number"
               @change="selectedDuaNumber = Number(($event.target as HTMLSelectElement).value)"
@@ -864,21 +941,21 @@ onMounted(async () => {
           </div>
 
           <div class="control-item">
-            <label>جستجو در عنوان و متن دعاها</label>
+            <label for="sahifa-search-input">جستجو در عنوان و متن دعاها</label>
             <div class="search-inline">
               <Search :size="16" class="search-ico" />
-              <input v-model="sahifaSearch" class="input search-inp" placeholder="مثلاً: مکارم اخلاق، توبه، والدین..." />
+              <input id="sahifa-search-input" v-model="sahifaSearch" class="input search-inp" placeholder="مثلاً: مکارم اخلاق، توبه، والدین..." />
             </div>
           </div>
 
           <div class="control-item">
             <label>تنظیمات خوانش</label>
             <div class="zoom-row">
-              <button type="button" class="btn btn-outline btn-sm" @click="sahifaFontSize = Math.max(18, sahifaFontSize - 2)">
+              <button type="button" class="btn btn-outline btn-sm" aria-label="کاهش اندازه خط دعا" @click="sahifaFontSize = Math.max(18, sahifaFontSize - 2)">
                 A-
               </button>
               <span class="tabular">{{ toPersianDigits(sahifaFontSize) }}px</span>
-              <button type="button" class="btn btn-outline btn-sm" @click="sahifaFontSize = Math.min(34, sahifaFontSize + 2)">
+              <button type="button" class="btn btn-outline btn-sm" aria-label="افزایش اندازه خط دعا" @click="sahifaFontSize = Math.min(34, sahifaFontSize + 2)">
                 A+
               </button>
               <button
@@ -1177,10 +1254,10 @@ onMounted(async () => {
         <div class="card zikr-card">
           <span class="badge badge-primary">تسبیحات حضرت فاطمه زهرا (س)</span>
           <h3>{{ tasbihStage.label }}</h3>
-          <div class="zikr-circle" @click="tapTasbih">
+          <button type="button" class="zikr-circle" aria-label="ثبت یک ذکر تسبیح" @click="tapTasbih">
             <div class="zikr-num">{{ formatNumberFa(tasbihStage.step) }}</div>
             <div class="muted small">از {{ formatNumberFa(tasbihStage.target) }}</div>
-          </div>
+          </button>
           <div class="progress-track" style="width: 100%">
             <div class="progress-fill" :style="{ width: `${Math.min(100, tasbihCount)}%` }" />
           </div>
@@ -1495,9 +1572,44 @@ onMounted(async () => {
   font-size: 0.78rem;
   font-weight: 700;
 }
+.shared-audio-bar {
+  position: sticky;
+  top: 76px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+.shared-audio-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--primary);
+}
 .ayah-audio {
-  height: 32px;
-  max-width: 240px;
+  height: 34px;
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+.ayah-play-btn {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+}
+.ayah-play-btn.is-playing {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 .ayah-ar {
   font-family: 'Amiri', 'Vazirmatn', serif;
@@ -2087,8 +2199,8 @@ onMounted(async () => {
   margin-top: 18px;
   padding: 14px 16px;
   border-radius: 14px;
-  background: var(--bg-soft, rgba(15, 118, 110, 0.05));
-  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
 }
 
 .estekhareh-share-lead {

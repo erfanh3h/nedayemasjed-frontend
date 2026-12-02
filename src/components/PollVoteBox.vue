@@ -243,8 +243,8 @@ async function submitVote() {
   padding: 12px 14px;
   border-radius: 12px;
   border: 1.5px solid var(--border-color);
-  background: var(--bg-surface);
-  color: var(--text-primary);
+  background: var(--bg-card);
+  color: var(--text-main);
   cursor: pointer;
   overflow: hidden;
   transition: border-color 0.16s ease, background-color 0.16s ease;
@@ -256,7 +256,7 @@ async function submitVote() {
 
 .poll-option.selected {
   border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 6%, var(--bg-surface));
+  background: color-mix(in srgb, var(--primary) 6%, var(--bg-card));
 }
 
 .poll-option:disabled {
@@ -353,7 +353,7 @@ async function submitVote() {
   margin-top: 14px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--bg-soft);
+  background: var(--bg-subtle);
   color: var(--text-muted);
   font-size: 0.88rem;
   text-align: center;
@@ -367,7 +367,7 @@ async function submitVote() {
   gap: 10px;
   padding: 18px 12px;
   border-radius: 12px;
-  background: var(--bg-soft);
+  background: var(--bg-subtle);
 }
 
 .auth-gate p {

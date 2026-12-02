@@ -85,8 +85,8 @@ onMounted(loadFaqs)
         <h3 style="margin-top: 0">ارسال پرسش جدید</h3>
         <form class="form-stack" @submit.prevent="submitQuestion">
           <div class="field">
-            <label>موضوع</label>
-            <select v-model="category" class="select">
+            <label for="qa-category">موضوع</label>
+            <select id="qa-category" v-model="category" class="select">
               <option value="احکام و معارف">احکام و معارف</option>
               <option value="برنامه‌های مسجد">برنامه‌های مسجد</option>
               <option value="نذورات و پرداخت">نذورات و پرداخت</option>
@@ -94,12 +94,12 @@ onMounted(loadFaqs)
             </select>
           </div>
           <template v-if="!appStore.user">
-            <div class="field"><label>نام و نام خانوادگی *</label><input v-model="guestName" class="input" required /></div>
-            <div class="field"><label>شماره موبایل *</label><input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" /></div>
+            <div class="field"><label for="qa-guest-name">نام و نام خانوادگی *</label><input id="qa-guest-name" v-model="guestName" class="input" required /></div>
+            <div class="field"><label for="qa-guest-mobile">شماره موبایل *</label><input id="qa-guest-mobile" v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" /></div>
           </template>
           <div class="field">
-            <label>متن پرسش *</label>
-            <textarea v-model="question" class="textarea" rows="4" required placeholder="سوال خود را بنویسید..." />
+            <label for="qa-question">متن پرسش *</label>
+            <textarea id="qa-question" v-model="question" class="textarea" rows="4" required placeholder="سوال خود را بنویسید..." />
           </div>
           <button type="submit" class="btn btn-primary" :disabled="submitting">
             <Send :size="16" /> {{ submitting ? 'در حال ارسال...' : 'ثبت پرسش' }}

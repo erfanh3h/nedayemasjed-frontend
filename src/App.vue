@@ -12,8 +12,9 @@ onMounted(() => {
 
 <template>
   <div class="app-shell">
+    <a href="#main-content" class="skip-link">پرش به محتوای اصلی</a>
     <AppHeader />
-    <main class="app-main">
+    <main id="main-content" class="app-main" tabindex="-1">
       <RouterView v-slot="{ Component }">
         <KeepAlive :include="['HomeView', 'NewsListView', 'EventsListView', 'DonationsView', 'MediaGalleryView', 'QaView', 'QuranView', 'YouthView', 'BasijView', 'TransparencyView']">
           <component :is="Component" />
@@ -22,8 +23,8 @@ onMounted(() => {
     </main>
     <AppFooter />
 
-    <div class="toast-stack">
-      <div v-for="t in appStore.toasts" :key="t.id" class="toast" :class="`toast-${t.type}`">
+    <div class="toast-stack" role="status" aria-live="polite" aria-atomic="false">
+      <div v-for="t in appStore.toasts" :key="t.id" class="toast" :class="`toast-${t.type}`" :role="t.type === 'error' ? 'alert' : undefined">
         {{ t.message }}
       </div>
     </div>

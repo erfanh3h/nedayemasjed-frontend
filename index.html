@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('nedayemasjed_public_theme');
+          if (t === 'dark' || t === 'light') {
+            document.documentElement.setAttribute('data-theme', t);
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="theme-color" content="#0f766e" />
     <link rel="icon" type="image/jpeg" href="/logo.jpg" />
     <title>ندای مسجد | پایگاه فرهنگی و اطلاع‌رسانی</title>

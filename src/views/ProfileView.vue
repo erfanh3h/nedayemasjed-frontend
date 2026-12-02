@@ -283,16 +283,16 @@ async function saveProfile() {
         <h3 style="margin-top: 0">اطلاعات حساب و عضویت‌های اختیاری</h3>
         <form class="form-stack" @submit.prevent="saveProfile">
           <div class="field">
-            <label>نام و نام خانوادگی</label>
-            <input v-model="fullName" class="input" required />
+            <label for="prof-fullname">نام و نام خانوادگی</label>
+            <input id="prof-fullname" v-model="fullName" class="input" required />
           </div>
           <div class="field">
-            <label>شماره موبایل (غیرقابل تغییر)</label>
-            <input :value="appStore.user.mobile" class="input" dir="ltr" disabled />
+            <label for="prof-mobile">شماره موبایل (غیرقابل تغییر)</label>
+            <input id="prof-mobile" :value="appStore.user.mobile" class="input" dir="ltr" disabled />
           </div>
           <div class="field">
-            <label>ایمیل (اختیاری)</label>
-            <input v-model="email" class="input" dir="ltr" type="email" />
+            <label for="prof-email">ایمیل (اختیاری)</label>
+            <input id="prof-email" v-model="email" class="input" dir="ltr" type="email" />
           </div>
 
           <div class="opt-box">
@@ -303,12 +303,12 @@ async function saveProfile() {
             <div v-if="isYouthMember" class="join-subform">
               <template v-for="fld in youthJoinFields" :key="fld.name">
                 <div class="field">
-                  <label>{{ fld.label }} <span v-if="fld.required">*</span></label>
-                  <select v-if="fld.field_type === 'select'" v-model="youthAnswers[fld.name]" class="select">
+                  <label :for="`youth-fld-${fld.name}`">{{ fld.label }} <span v-if="fld.required">*</span></label>
+                  <select v-if="fld.field_type === 'select'" :id="`youth-fld-${fld.name}`" v-model="youthAnswers[fld.name]" class="select">
                     <option value="">انتخاب کنید...</option>
                     <option v-for="opt in fld.options" :key="opt" :value="opt">{{ opt }}</option>
                   </select>
-                  <textarea v-else-if="fld.field_type === 'textarea'" v-model="youthAnswers[fld.name]" class="textarea" rows="2" />
+                  <textarea v-else-if="fld.field_type === 'textarea'" :id="`youth-fld-${fld.name}`" v-model="youthAnswers[fld.name]" class="textarea" rows="2" />
                   <PersianDatePicker
                     v-else-if="isDateField(fld)"
                     v-model="youthAnswers[fld.name]"
@@ -316,12 +316,12 @@ async function saveProfile() {
                     :allow-range="fld.field_type !== 'date_range'"
                     :placeholder="fld.field_type === 'date_range' ? 'انتخاب بازه تاریخ شمسی...' : 'انتخاب تاریخ شمسی...'"
                   />
-                  <input v-else v-model="youthAnswers[fld.name]" :type="fld.field_type === 'number' ? 'number' : 'text'" class="input" />
+                  <input v-else :id="`youth-fld-${fld.name}`" v-model="youthAnswers[fld.name]" :type="fld.field_type === 'number' ? 'number' : 'text'" class="input" />
                 </div>
               </template>
               <div v-if="!youthJoinFields.length" class="field">
-                <label>حوزه علاقه‌مندی</label>
-                <input v-model="youthTrack" class="input" placeholder="مثلاً قرآنی، ورزشی، اردو..." />
+                <label for="prof-youth-track">حوزه علاقه‌مندی</label>
+                <input id="prof-youth-track" v-model="youthTrack" class="input" placeholder="مثلاً قرآنی، ورزشی، اردو..." />
               </div>
             </div>
           </div>
@@ -334,12 +334,12 @@ async function saveProfile() {
             <div v-if="isBasijMember" class="join-subform">
               <template v-for="fld in basijJoinFields" :key="fld.name">
                 <div class="field">
-                  <label>{{ fld.label }} <span v-if="fld.required">*</span></label>
-                  <select v-if="fld.field_type === 'select'" v-model="basijAnswers[fld.name]" class="select">
+                  <label :for="`basij-fld-${fld.name}`">{{ fld.label }} <span v-if="fld.required">*</span></label>
+                  <select v-if="fld.field_type === 'select'" :id="`basij-fld-${fld.name}`" v-model="basijAnswers[fld.name]" class="select">
                     <option value="">انتخاب کنید...</option>
                     <option v-for="opt in fld.options" :key="opt" :value="opt">{{ opt }}</option>
                   </select>
-                  <textarea v-else-if="fld.field_type === 'textarea'" v-model="basijAnswers[fld.name]" class="textarea" rows="2" />
+                  <textarea v-else-if="fld.field_type === 'textarea'" :id="`basij-fld-${fld.name}`" v-model="basijAnswers[fld.name]" class="textarea" rows="2" />
                   <PersianDatePicker
                     v-else-if="isDateField(fld)"
                     v-model="basijAnswers[fld.name]"
@@ -347,12 +347,12 @@ async function saveProfile() {
                     :allow-range="fld.field_type !== 'date_range'"
                     :placeholder="fld.field_type === 'date_range' ? 'انتخاب بازه تاریخ شمسی...' : 'انتخاب تاریخ شمسی...'"
                   />
-                  <input v-else v-model="basijAnswers[fld.name]" :type="fld.field_type === 'number' ? 'number' : 'text'" class="input" />
+                  <input v-else :id="`basij-fld-${fld.name}`" v-model="basijAnswers[fld.name]" :type="fld.field_type === 'number' ? 'number' : 'text'" class="input" />
                 </div>
               </template>
               <div v-if="!basijJoinFields.length" class="field">
-                <label>بخش / حلقه همکاری</label>
-                <input v-model="basijUnit" class="input" placeholder="بخش / حلقه (اختیاری)" />
+                <label for="prof-basij-unit">بخش / حلقه همکاری</label>
+                <input id="prof-basij-unit" v-model="basijUnit" class="input" placeholder="بخش / حلقه (اختیاری)" />
               </div>
             </div>
           </div>
@@ -377,8 +377,8 @@ async function saveProfile() {
                   <div class="muted small" style="display: flex; align-items: center; gap: 6px; margin-top: 3px">
                     <span>کد:</span>
                     <span dir="ltr">{{ entry.item.tracking_code }}</span>
-                    <button class="btn btn-ghost btn-sm" style="padding: 2px 6px" @click="copyCode(entry.item.tracking_code)">
-                      <Copy :size="12" />
+                    <button type="button" class="btn btn-ghost btn-sm" style="padding: 2px 6px" aria-label="کپی کد پیگیری" @click="copyCode(entry.item.tracking_code)">
+                      <Copy :size="12" aria-hidden="true" />
                     </button>
                   </div>
                 </div>

@@ -9,7 +9,7 @@ import { appStore } from '../stores/appStore'
     <div class="container footer-grid">
       <div class="footer-brand-col">
         <div class="footer-brand">
-          <img src="/logo.jpg" alt="ندای مسجد" class="footer-logo" />
+          <img src="/logo.jpg" alt="ندای مسجد" class="footer-logo" loading="lazy" decoding="async" />
           <div>
             <h3 class="footer-title">{{ appStore.settings?.site_name || 'ندای مسجد' }}</h3>
             <span class="footer-sub">پایگاه فرهنگی، مذهبی و اجتماعی محله</span>
@@ -26,7 +26,7 @@ import { appStore } from '../stores/appStore'
           class="eitaa-link"
           aria-label="کانال رسمی ایتا"
         >
-          <img src="/eitaa-icon.png" alt="ایتا" class="eitaa-img" />
+          <img src="/eitaa-icon.png" alt="ایتا" class="eitaa-img" loading="lazy" decoding="async" />
           <span>عضویت در کانال ایتای مسجد</span>
         </a>
       </div>

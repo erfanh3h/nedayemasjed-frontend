@@ -28,9 +28,12 @@ export const appStore = reactive({
 
   applyTheme() {
     document.documentElement.setAttribute('data-theme', this.themeMode)
-    if (this.settings?.theme) {
+    if (this.settings?.theme && this.themeMode === 'light') {
       document.documentElement.style.setProperty('--primary', this.settings.theme.primary_color || '#0f766e')
       document.documentElement.style.setProperty('--accent', this.settings.theme.accent_color || '#d4a847')
+    } else {
+      document.documentElement.style.removeProperty('--primary')
+      document.documentElement.style.removeProperty('--accent')
     }
     if (this.settings?.site_name) {
       document.title = `${this.settings.site_name} | ${this.settings.site_subtitle || 'پایگاه فرهنگی'}`
@@ -45,6 +48,7 @@ export const appStore = reactive({
 
   async init() {
     this.loadingInit = true
+    this.applyTheme()
     try {
       this.settings = await PublicApi.getSettings()
       if (!localStorage.getItem(THEME_STORAGE_KEY) && this.settings.theme?.default_mode) {

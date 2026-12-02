@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { CheckCircle2, UserCheck, X } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
+import { useDialogA11y } from '../utils/useDialogA11y'
 
 const props = defineProps<{
   kind: 'youth' | 'basij'
@@ -20,6 +21,10 @@ const note = ref('')
 const optIn = ref(true)
 const submitting = ref(false)
 const trackingCode = ref('')
+const modalRef = ref<HTMLElement | null>(null)
+const isOpen = ref(true)
+
+useDialogA11y(isOpen, modalRef, () => emit('close'))
 
 async function submit() {
   submitting.value = true
@@ -46,10 +51,10 @@ async function submit() {
 
 <template>
   <div class="modal-backdrop" @click.self="emit('close')">
-    <div class="card modal-card">
+    <div ref="modalRef" class="card modal-card" role="dialog" aria-modal="true" :aria-label="programTitle" tabindex="-1">
       <div class="modal-head">
         <h3 style="margin: 0; font-size: 1.05rem">{{ programTitle }}</h3>
-        <button class="close-btn" @click="emit('close')"><X :size="18" /></button>
+        <button type="button" class="close-btn" aria-label="بستن" @click="emit('close')"><X :size="18" aria-hidden="true" /></button>
       </div>
 
       <div v-if="trackingCode" class="success-box">
@@ -66,18 +71,18 @@ async function submit() {
         </div>
         <template v-else>
           <div class="field">
-            <label>نام و نام خانوادگی *</label>
-            <input v-model="guestName" class="input" required placeholder="نام کامل" />
+            <label for="enroll-guest-name">نام و نام خانوادگی *</label>
+            <input id="enroll-guest-name" v-model="guestName" class="input" required placeholder="نام کامل" />
           </div>
           <div class="field">
-            <label>شماره موبایل *</label>
-            <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
+            <label for="enroll-guest-mobile">شماره موبایل *</label>
+            <input id="enroll-guest-mobile" v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
           </div>
         </template>
 
         <div class="field">
-          <label>یادداشت یا حوزه علاقه‌مندی (اختیاری)</label>
-          <input v-model="note" class="input" placeholder="توضیح کوتاه..." />
+          <label for="enroll-note">یادداشت یا حوزه علاقه‌مندی (اختیاری)</label>
+          <input id="enroll-note" v-model="note" class="input" placeholder="توضیح کوتاه..." />
         </div>
 
         <label v-if="appStore.user" class="check-row">

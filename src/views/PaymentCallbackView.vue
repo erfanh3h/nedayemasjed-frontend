@@ -90,7 +90,7 @@ async function confirmSandbox(outcome: 'OK' | 'NOK') {
             <span>کد پیگیری:</span>
             <span style="display: inline-flex; align-items: center; gap: 6px">
               <strong dir="ltr">{{ payment.tracking_code }}</strong>
-              <button class="btn btn-outline btn-sm" @click="copyCode(payment.tracking_code)"><Copy :size="13" /></button>
+              <button type="button" class="btn btn-outline btn-sm" aria-label="کپی کد پیگیری" @click="copyCode(payment.tracking_code)"><Copy :size="13" aria-hidden="true" /></button>
             </span>
           </div>
           <div class="r-row"><span>شماره ارجاع:</span><strong dir="ltr">{{ payment.ref_id }}</strong></div>

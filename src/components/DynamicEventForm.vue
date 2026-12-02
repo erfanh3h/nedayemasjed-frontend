@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { CheckCircle2, Copy, CreditCard, Lock, Upload, UserCheck, UserPlus } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
@@ -89,10 +89,19 @@ async function handleCustomFile(fieldName: string, kind: 'image' | 'file', ev: E
 }
 
 function handleReceiptSelect(ev: Event) {
+  if (receiptPreview.value) {
+    URL.revokeObjectURL(receiptPreview.value)
+  }
   const file = (ev.target as HTMLInputElement).files?.[0] || null
   receiptFile.value = file
   receiptPreview.value = file ? URL.createObjectURL(file) : ''
 }
+
+onBeforeUnmount(() => {
+  if (receiptPreview.value) {
+    URL.revokeObjectURL(receiptPreview.value)
+  }
+})
 
 async function handleSubmit() {
   if (props.event.is_paid && props.event.price_toman > 0) {
@@ -226,19 +235,20 @@ async function handleSubmit() {
           <RouterLink :to="`/auth?redirect=/events/${event.slug}`" class="inline-link">وارد حساب شوید</RouterLink>.
         </div>
         <div class="field-group">
-          <label>نام و نام خانوادگی *</label>
-          <input v-model="guestName" class="input" required placeholder="مثلاً علی رضایی" />
+          <label for="ev-guest-name">نام و نام خانوادگی *</label>
+          <input id="ev-guest-name" v-model="guestName" class="input" required placeholder="مثلاً علی رضایی" />
         </div>
         <div class="field-group">
-          <label>شماره موبایل *</label>
-          <input v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
+          <label for="ev-guest-mobile">شماره موبایل *</label>
+          <input id="ev-guest-mobile" v-model="guestMobile" class="input" dir="ltr" required placeholder="09123456789" />
         </div>
       </template>
 
       <div v-for="field in event.custom_fields" :key="field.name" class="field-group">
-        <label>{{ field.label }} <span v-if="field.required">*</span></label>
+        <label :for="`ev-fld-${field.name}`">{{ field.label }} <span v-if="field.required">*</span></label>
         <select
           v-if="field.field_type === 'select'"
+          :id="`ev-fld-${field.name}`"
           v-model="answers[field.name]"
           class="select"
           :required="field.required"
@@ -248,6 +258,7 @@ async function handleSubmit() {
         </select>
         <textarea
           v-else-if="field.field_type === 'textarea'"
+          :id="`ev-fld-${field.name}`"
           v-model="answers[field.name] as string"
           class="textarea"
           rows="3"
@@ -255,13 +266,14 @@ async function handleSubmit() {
           :placeholder="field.placeholder"
         />
         <label v-else-if="field.field_type === 'checkbox'" class="check-row">
-          <input v-model="answers[field.name]" type="checkbox" :required="field.required" />
+          <input :id="`ev-fld-${field.name}`" v-model="answers[field.name]" type="checkbox" :required="field.required" />
           <span>{{ field.placeholder || 'تایید می‌کنم' }}</span>
         </label>
 
         <!-- New: Image or Document upload field -->
         <div v-else-if="field.field_type === 'image' || field.field_type === 'file'" class="upload-box">
           <input
+            :id="`ev-fld-${field.name}`"
             type="file"
             :accept="field.field_type === 'image' ? 'image/*' : 'image/*,.pdf'"
             :required="field.required && !answers[field.name]"
@@ -290,6 +302,7 @@ async function handleSubmit() {
         />
         <input
           v-else
+          :id="`ev-fld-${field.name}`"
           v-model="answers[field.name]"
           class="input"
           :type="field.field_type === 'number' ? 'number' : 'text'"
@@ -299,8 +312,8 @@ async function handleSubmit() {
       </div>
 
       <div class="field-group">
-        <label>توضیحات (اختیاری)</label>
-        <textarea v-model="note" class="textarea" rows="2" placeholder="اگر نکته‌ای دارید بنویسید..." />
+        <label for="ev-note">توضیحات (اختیاری)</label>
+        <textarea id="ev-note" v-model="note" class="textarea" rows="2" placeholder="اگر نکته‌ای دارید بنویسید..." />
       </div>
 
       <!-- Paid event: 2 payment methods -->
@@ -345,7 +358,7 @@ async function handleSubmit() {
             <input type="file" accept="image/*" required @change="handleReceiptSelect" />
           </label>
           <img v-if="receiptPreview" :src="receiptPreview" alt="پیش‌نمایش فیش" class="receipt-preview" />
-          <input v-model="trackingRef" class="input" dir="ltr" placeholder="شماره پیگیری / ۴ رقم آخر (اختیاری)" />
+          <input v-model="trackingRef" class="input" dir="ltr" aria-label="شماره پیگیری یا ۴ رقم آخر کارت" placeholder="شماره پیگیری / ۴ رقم آخر (اختیاری)" />
         </div>
 
         <div v-else class="warn-box" style="font-size: 0.85rem">
@@ -437,6 +450,6 @@ async function handleSubmit() {
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
   text-align: center;
-  color: var(--text-primary);
+  color: var(--text-main);
 }
 </style>

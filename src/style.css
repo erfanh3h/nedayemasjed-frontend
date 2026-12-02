@@ -168,7 +168,7 @@ textarea:focus-visible {
 }
 
 [data-theme='dark'] .btn-primary {
-  color: #ffffff;
+  color: #042f2e;
   font-weight: 700;
 }
 
@@ -496,4 +496,27 @@ textarea:focus-visible {
 select,
 select.input {
   padding-inline: 12px 14px;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  inset-inline-start: 16px;
+  z-index: 3000;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  box-shadow: var(--shadow-md);
+  transition: top 0.15s ease;
+}
+
+[data-theme='dark'] .skip-link {
+  color: #042f2e;
+}
+
+.skip-link:focus {
+  top: 12px;
 }

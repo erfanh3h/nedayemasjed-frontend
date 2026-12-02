@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import {
   Check,
@@ -164,9 +164,18 @@ function handleReceiptSelect(ev: Event) {
   const input = ev.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
+  if (receiptPreview.value) {
+    URL.revokeObjectURL(receiptPreview.value)
+  }
   receiptFile.value = file
   receiptPreview.value = URL.createObjectURL(file)
 }
+
+onBeforeUnmount(() => {
+  if (receiptPreview.value) {
+    URL.revokeObjectURL(receiptPreview.value)
+  }
+})
 
 function selectPaymentMethod(method: 'card_transfer' | 'gateway') {
   if (method === 'gateway' && !directGatewayReady.value) return
@@ -255,6 +264,9 @@ async function handleDonate() {
       const res = await PublicApi.submitCardTransfer(fd)
       cardResult.value = res
       receiptFile.value = null
+      if (receiptPreview.value) {
+        URL.revokeObjectURL(receiptPreview.value)
+      }
       receiptPreview.value = ''
       trackingRef.value = ''
       appStore.toast(res.message, 'success')
@@ -341,7 +353,7 @@ onMounted(loadData)
           :class="{ active: selectedCampaign?.id === camp.id }"
           @click="selectedCampaignId = camp.id; cardResult = null"
         >
-          <img v-if="camp.cover_image_url" :src="resolveMediaUrl(camp.cover_image_url)" :alt="camp.title" class="thumb" />
+          <img v-if="camp.cover_image_url" :src="resolveMediaUrl(camp.cover_image_url)" :alt="camp.title" class="thumb" loading="lazy" decoding="async" />
           <div class="camp-head">
             <div class="meta-inline">
               <span class="meta-cat">{{ camp.category }}</span>
@@ -500,10 +512,11 @@ onMounted(loadData)
 
           <div class="field">
             <div style="display: flex; justify-content: space-between">
-              <label>مبلغ دلخواه (تومان)</label>
+              <label for="donation-amount">مبلغ دلخواه (تومان)</label>
               <span class="muted small">{{ formatToman(amount) }}</span>
             </div>
             <input
+              id="donation-amount"
               v-model.number="amount"
               type="number"
               min="1000"
@@ -554,8 +567,8 @@ onMounted(loadData)
           </div>
 
           <div class="field">
-            <label>نیت یا یادداشت (اختیاری)</label>
-            <input v-model="note" class="input" placeholder="مثلاً به نیت سلامتی و تعجیل در فرج" />
+            <label for="donation-note">نیت یا یادداشت (اختیاری)</label>
+            <input id="donation-note" v-model="note" class="input" placeholder="مثلاً به نیت سلامتی و تعجیل در فرج" />
           </div>
 
           <!-- 2 Payment Modes -->
@@ -595,7 +608,7 @@ onMounted(loadData)
               <input type="file" accept="image/*" required @change="handleReceiptSelect" />
             </label>
             <img v-if="receiptPreview" :src="receiptPreview" alt="پیش‌نمایش فیش" class="receipt-preview" />
-            <input v-model="trackingRef" class="input" dir="ltr" placeholder="کد پیگیری بانکی یا ۴ رقم آخر کارت (اختیاری)" />
+            <input v-model="trackingRef" class="input" dir="ltr" aria-label="کد پیگیری بانکی یا ۴ رقم آخر کارت" placeholder="کد پیگیری بانکی یا ۴ رقم آخر کارت (اختیاری)" />
           </div>
 
           <div v-else class="gateway-notice">
@@ -665,7 +678,7 @@ onMounted(loadData)
 .cap-error { font-size: 0.8rem; color: var(--danger, #dc2626); font-weight: 600; }
 .filled-notice {
   display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
-  padding: 24px 16px; border-radius: 14px; background: var(--bg-subtle); border: 1px solid var(--border);
+  padding: 24px 16px; border-radius: 14px; background: var(--bg-subtle); border: 1px solid var(--border-color);
 }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .logged-info { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; background: var(--bg-subtle); font-size: 0.88rem; }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import {
   ArrowLeft,
@@ -15,9 +15,14 @@ import {
 } from 'lucide-vue-next'
 import { appStore } from '../stores/appStore'
 import { resolveMediaUrl } from '../utils/format'
+import { useDialogA11y } from '../utils/useDialogA11y'
 
 const route = useRoute()
 const mobileOpen = ref(false)
+const drawerRef = ref<HTMLElement | null>(null)
+useDialogA11y(mobileOpen, drawerRef, () => {
+  mobileOpen.value = false
+})
 
 const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !== false)
 const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !== false)
@@ -61,15 +66,6 @@ function isSafeUrl(url: string): boolean {
   const u = (url || '').trim()
   return u.startsWith('/') || u.startsWith('https://') || u.startsWith('http://')
 }
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && mobileOpen.value) {
-    mobileOpen.value = false
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -231,7 +227,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   <!-- Slide-over Mobile Drawer -->
   <Teleport to="body">
     <div v-if="mobileOpen" class="mobile-backdrop" @click="mobileOpen = false" />
-    <aside v-if="mobileOpen" class="mobile-drawer" role="dialog" aria-label="منوی ناوبری">
+    <aside v-if="mobileOpen" ref="drawerRef" class="mobile-drawer" role="dialog" aria-modal="true" aria-label="منوی ناوبری" tabindex="-1">
       <div class="drawer-head">
         <RouterLink to="/" class="brand-link" @click="mobileOpen = false">
           <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
@@ -765,7 +761,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   }
 }
 
+@media (max-width: 768px) {
+  .header-shell {
+    display: contents;
+  }
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+}
+
 @media (max-width: 640px) {
+  .site-header {
+    height: 54px;
+  }
   .header-inner,
   .top-stack-inner {
     width: calc(100% - 24px);

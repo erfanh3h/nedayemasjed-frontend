@@ -130,6 +130,7 @@ onMounted(() => {
           <input
             v-model="search"
             class="filter-search-input"
+            aria-label="جستجو در رویدادها"
             placeholder="جستجو در عنوان، مکان یا شرح رویداد..."
           />
           <button
@@ -209,7 +210,7 @@ onMounted(() => {
         :to="`/events/${evt.slug}`"
         class="card card-interactive evt-card"
       >
-        <img v-if="evt.cover_image_url" :src="resolveMediaUrl(evt.cover_image_url)" :alt="evt.title" class="thumb" />
+        <img v-if="evt.cover_image_url" :src="resolveMediaUrl(evt.cover_image_url)" :alt="evt.title" class="thumb" loading="lazy" decoding="async" />
         <div class="meta-inline">
           <span class="meta-cat">{{ resolveCategoryLabel(evt.category) }}</span>
           <span class="meta-sep" aria-hidden="true">·</span>

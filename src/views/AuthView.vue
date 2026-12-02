@@ -63,20 +63,20 @@ async function handleVerifyOtp() {
 
       <form class="form-stack" @submit.prevent="otpSent ? handleVerifyOtp() : handleRequestOtp()">
         <div class="field">
-          <label>شماره موبایل</label>
-          <input v-model="mobile" class="input" dir="ltr" required placeholder="09123456789" :disabled="otpSent" />
+          <label for="auth-mobile">شماره موبایل</label>
+          <input id="auth-mobile" v-model="mobile" class="input" dir="ltr" required placeholder="09123456789" :disabled="otpSent" />
         </div>
         <template v-if="otpSent">
           <div v-if="sandboxCode" class="sandbox-hint">
             کد تایید آزمایشی (تا زمان اتصال پنل پیامک): <strong dir="ltr">{{ sandboxCode }}</strong>
           </div>
           <div class="field">
-            <label>کد ۴ رقمی تایید</label>
-            <input v-model="otpCode" class="input" dir="ltr" required placeholder="1234" />
+            <label for="auth-otp">کد ۴ رقمی تایید</label>
+            <input id="auth-otp" v-model="otpCode" class="input" dir="ltr" required placeholder="1234" />
           </div>
           <div class="field">
-            <label>نام و نام خانوادگی (اختیاری برای تکمیل پروفایل)</label>
-            <input v-model="fullName" class="input" placeholder="نام و نام خانوادگی" />
+            <label for="auth-fullname">نام و نام خانوادگی (اختیاری برای تکمیل پروفایل)</label>
+            <input id="auth-fullname" v-model="fullName" class="input" placeholder="نام و نام خانوادگی" />
           </div>
           <button type="button" class="btn btn-ghost btn-sm" @click="otpSent = false; otpCode = ''">تغییر شماره موبایل</button>
         </template>
