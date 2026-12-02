@@ -19,6 +19,7 @@ import {
   Link2,
   Pause,
   Play,
+  Repeat,
   RotateCcw,
   Scale,
   Search,
@@ -26,6 +27,7 @@ import {
   Share2,
   Sparkles,
   Volume2,
+  X,
 } from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
 import {
@@ -42,7 +44,7 @@ import { KHATM_DUA_VERSES, KHATM_ETIQUETTE, KHATM_HADITHS, QURAN_JUZ_LIST } from
 import type { SahifaDua } from '../data/sahifaSajjadiya'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
-import type { DevotionalTextItem, KhatmSummary, QuranSurahDetail, QuranSurahMeta } from '../types'
+import type { DevotionalTextItem, KhatmSummary, QuranAyah, QuranPageDetail, QuranSurahDetail, QuranSurahMeta } from '../types'
 import { renderEstekharehCardBlob } from '../utils/estekharehCard'
 import { formatJalaliDate, formatNumberFa } from '../utils/format'
 import { toPersianDigits } from '../utils/jalali'
@@ -56,8 +58,12 @@ const router = useRouter()
 const activeTab = ref<HubTab>('quran')
 
 // Quran state
+type QuranMode = 'surah' | 'page'
+const quranMode = ref<QuranMode>('surah')
 const surahs = ref<QuranSurahMeta[]>([])
 const selectedSurahNum = ref(1)
+const selectedPageNum = ref(1)
+const pageInput = ref(1)
 const translationEdition = ref<'fa.makarem' | 'fa.ansarian'>('fa.makarem')
 const selectedReciter = ref('ar.alafasy')
 const RECITERS = [
@@ -69,14 +75,78 @@ const RECITERS = [
   { id: 'ar.mahermuaiqly', label: 'ماهر المعیقلی' },
 ]
 const surahDetail = ref<QuranSurahDetail | null>(null)
+const pageDetail = ref<QuranPageDetail | null>(null)
 const loadingQuran = ref(true)
-const fontSize = ref(24)
+const fontSize = ref(25)
+const showQuranTranslation = ref(true)
+const copiedAyahIdx = ref<number | null>(null)
 
-// Single shared audio player state for Quran ayahs
+// Single shared audio player state for Quran ayahs (works for both Surah & Page modes)
 const sharedAudioRef = ref<HTMLAudioElement | null>(null)
 const activeAudioUrl = ref('')
-const playingAyahNum = ref<number | null>(null)
+const playingAyahIdx = ref<number | null>(null)
 const isAudioPlaying = ref(false)
+const autoAdvance = ref(true)
+const audioCurrentTime = ref(0)
+const audioDuration = ref(0)
+
+const activeAyahs = computed<QuranAyah[]>(() =>
+  quranMode.value === 'page' ? pageDetail.value?.ayahs || [] : surahDetail.value?.ayahs || [],
+)
+const activePlayingAyah = computed<QuranAyah | null>(() =>
+  playingAyahIdx.value !== null ? activeAyahs.value[playingAyahIdx.value] || null : null,
+)
+const hasActiveAudio = computed(() => activeAyahs.value.some((a) => Boolean(a.audio)))
+const activeReciterLabel = computed(() => RECITERS.find((r) => r.id === selectedReciter.value)?.label || '')
+const quranProgressPercent = computed(() => {
+  if (playingAyahIdx.value === null || activeAyahs.value.length === 0) return 0
+  return Math.min(100, Math.round(((playingAyahIdx.value + 1) / activeAyahs.value.length) * 100))
+})
+
+function formatAudioTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '۰:۰۰'
+  const total = Math.floor(sec)
+  const mins = Math.floor(total / 60)
+  const secs = total % 60
+  return `${toPersianDigits(mins)}:${toPersianDigits(String(secs).padStart(2, '0'))}`
+}
+
+function onAudioTimeUpdate() {
+  if (!sharedAudioRef.value) return
+  audioCurrentTime.value = sharedAudioRef.value.currentTime || 0
+}
+
+function onAudioLoadedMetadata() {
+  if (!sharedAudioRef.value) return
+  audioDuration.value = sharedAudioRef.value.duration || 0
+}
+
+function seekAudio(ev: Event) {
+  if (!sharedAudioRef.value) return
+  const val = Number((ev.target as HTMLInputElement).value)
+  if (Number.isFinite(val)) {
+    sharedAudioRef.value.currentTime = val
+    audioCurrentTime.value = val
+  }
+}
+
+async function copyAyah(ayah: QuranAyah, idx: number) {
+  const surahName =
+    ayah.surahName?.replace('سُورَةُ ', '') || surahDetail.value?.persianName || surahDetail.value?.name || ''
+  const parts = [ayah.arabic]
+  if (ayah.translation) parts.push(ayah.translation)
+  parts.push(`— سوره ${surahName}، آیه ${toPersianDigits(ayah.numberInSurah)}`)
+  try {
+    await navigator.clipboard.writeText(parts.join('\n'))
+    copiedAyahIdx.value = idx
+    appStore.toast('متن آیه کپی شد.', 'success')
+    setTimeout(() => {
+      if (copiedAyahIdx.value === idx) copiedAyahIdx.value = null
+    }, 1800)
+  } catch {
+    appStore.toast('امکان کپی خودکار وجود ندارد.', 'error')
+  }
+}
 
 function stopSharedAudio() {
   if (sharedAudioRef.value) {
@@ -84,13 +154,43 @@ function stopSharedAudio() {
     sharedAudioRef.value.currentTime = 0
   }
   activeAudioUrl.value = ''
-  playingAyahNum.value = null
+  playingAyahIdx.value = null
   isAudioPlaying.value = false
+  audioCurrentTime.value = 0
+  audioDuration.value = 0
 }
 
-async function toggleAyahAudio(ayah: { numberInSurah: number; audio?: string }) {
-  if (!ayah.audio) return
-  if (playingAyahNum.value === ayah.numberInSurah && sharedAudioRef.value) {
+async function toggleCurrentPlayPause() {
+  if (!sharedAudioRef.value) return
+  if (sharedAudioRef.value.paused) {
+    await sharedAudioRef.value.play().catch(() => {})
+  } else {
+    sharedAudioRef.value.pause()
+  }
+}
+
+function scrollToSurahTop() {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+async function playAyahAtIndex(idx: number) {
+  const ayah = activeAyahs.value[idx]
+  if (!ayah?.audio) return
+  playingAyahIdx.value = idx
+  activeAudioUrl.value = ayah.audio
+  await nextTick()
+  if (sharedAudioRef.value) {
+    sharedAudioRef.value.load()
+    await sharedAudioRef.value.play().catch(() => {})
+  }
+  const el = document.getElementById(`ayah-row-${idx}`)
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+async function toggleAyahAudio(idx: number) {
+  const ayah = activeAyahs.value[idx]
+  if (!ayah?.audio) return
+  if (playingAyahIdx.value === idx && sharedAudioRef.value) {
     if (sharedAudioRef.value.paused) {
       await sharedAudioRef.value.play().catch(() => {})
     } else {
@@ -98,12 +198,40 @@ async function toggleAyahAudio(ayah: { numberInSurah: number; audio?: string }) 
     }
     return
   }
-  playingAyahNum.value = ayah.numberInSurah
-  activeAudioUrl.value = ayah.audio
-  await nextTick()
-  if (sharedAudioRef.value) {
-    sharedAudioRef.value.load()
-    await sharedAudioRef.value.play().catch(() => {})
+  await playAyahAtIndex(idx)
+}
+
+async function playAllActiveAyahs() {
+  if (isAudioPlaying.value && activeAudioUrl.value) {
+    stopSharedAudio()
+    return
+  }
+  autoAdvance.value = true
+  const firstIdx = activeAyahs.value.findIndex((a) => Boolean(a.audio))
+  if (firstIdx !== -1) {
+    await playAyahAtIndex(firstIdx)
+  }
+}
+
+async function stepAyahAudio(delta: -1 | 1) {
+  if (playingAyahIdx.value === null) return
+  let nextIdx = playingAyahIdx.value + delta
+  while (nextIdx >= 0 && nextIdx < activeAyahs.value.length && !activeAyahs.value[nextIdx].audio) {
+    nextIdx += delta
+  }
+  if (nextIdx >= 0 && nextIdx < activeAyahs.value.length) {
+    await playAyahAtIndex(nextIdx)
+  }
+}
+
+async function handleAyahAudioEnded() {
+  isAudioPlaying.value = false
+  if (!autoAdvance.value || playingAyahIdx.value === null) return
+  for (let i = playingAyahIdx.value + 1; i < activeAyahs.value.length; i++) {
+    if (activeAyahs.value[i].audio) {
+      await playAyahAtIndex(i)
+      return
+    }
   }
 }
 
@@ -527,6 +655,38 @@ async function loadSurah(num: number) {
   }
 }
 
+async function loadPage(pageNum: number) {
+  const safePage = Math.max(1, Math.min(604, Math.floor(pageNum) || 1))
+  stopSharedAudio()
+  loadingQuran.value = true
+  selectedPageNum.value = safePage
+  pageInput.value = safePage
+  try {
+    pageDetail.value = await PublicApi.getQuranPage(safePage, translationEdition.value, selectedReciter.value)
+  } finally {
+    loadingQuran.value = false
+  }
+}
+
+function reloadCurrentQuran() {
+  if (quranMode.value === 'page') {
+    loadPage(selectedPageNum.value)
+  } else {
+    loadSurah(selectedSurahNum.value)
+  }
+}
+
+function switchQuranMode(mode: QuranMode) {
+  if (quranMode.value === mode) return
+  stopSharedAudio()
+  quranMode.value = mode
+  if (mode === 'page' && !pageDetail.value) {
+    loadPage(selectedPageNum.value)
+  } else if (mode === 'surah' && !surahDetail.value) {
+    loadSurah(selectedSurahNum.value)
+  }
+}
+
 async function loadExtraSahifa() {
   try {
     const res = await PublicApi.getDevotional('sahifa')
@@ -630,94 +790,368 @@ onMounted(async () => {
 
     <!-- TAB 1: QURAN READER -->
     <template v-if="activeTab === 'quran'">
-      <div class="card controls-bar">
-        <div class="control-item">
-          <label for="quran-surah-select">انتخاب سوره</label>
-          <select
-            id="quran-surah-select"
-            class="select"
-            :value="selectedSurahNum"
-            @change="loadSurah(Number(($event.target as HTMLSelectElement).value))"
-          >
-            <option v-for="s in surahs" :key="s.number" :value="s.number">
-              {{ toPersianDigits(s.number) }}. {{ s.name }} ({{ toPersianDigits(s.ayahCount) }} آیه)
-            </option>
-          </select>
+      <div class="card quran-controls-card">
+        <div class="mode-switch-row">
+          <div class="mode-switch" role="group" aria-label="نحوه نمایش قرآن کریم">
+            <button
+              type="button"
+              class="mode-switch-btn"
+              :class="{ active: quranMode === 'surah' }"
+              :aria-pressed="quranMode === 'surah'"
+              @click="switchQuranMode('surah')"
+            >
+              بر اساس سوره (۱۱۴ سوره)
+            </button>
+            <button
+              type="button"
+              class="mode-switch-btn"
+              :class="{ active: quranMode === 'page' }"
+              :aria-pressed="quranMode === 'page'"
+              @click="switchQuranMode('page')"
+            >
+              بر اساس صفحه مصحف (۱ تا ۶۰۴)
+            </button>
+          </div>
+          <span v-if="quranMode === 'page' && pageDetail" class="muted small tabular">
+            صفحه {{ toPersianDigits(pageDetail.page) }} از ۶۰۴ • جزء {{ toPersianDigits(pageDetail.juz) }}
+          </span>
         </div>
-        <div class="control-item">
-          <label for="quran-translation-select">مترجم فارسی</label>
-          <select id="quran-translation-select" v-model="translationEdition" class="select" @change="loadSurah(selectedSurahNum)">
-            <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
-            <option value="fa.ansarian">استاد حسین انصاریان</option>
-          </select>
-        </div>
-        <div class="control-item">
-          <label for="quran-reciter-select">قاری</label>
-          <select id="quran-reciter-select" v-model="selectedReciter" class="select" @change="loadSurah(selectedSurahNum)">
-            <option v-for="r in RECITERS" :key="r.id" :value="r.id">{{ r.label }}</option>
-          </select>
-        </div>
-        <div class="control-item">
-          <label>اندازه خط عربی</label>
-          <div class="zoom-row">
-            <button type="button" class="btn btn-outline btn-sm" aria-label="کاهش اندازه خط عربی" @click="fontSize = Math.max(18, fontSize - 2)">A-</button>
-            <span class="tabular">{{ toPersianDigits(fontSize) }}px</span>
-            <button type="button" class="btn btn-outline btn-sm" aria-label="افزایش اندازه خط عربی" @click="fontSize = Math.min(36, fontSize + 2)">A+</button>
+
+        <div class="controls-bar">
+          <div v-if="quranMode === 'surah'" class="control-item">
+            <label for="quran-surah-select">انتخاب سوره</label>
+            <select
+              id="quran-surah-select"
+              class="select"
+              :value="selectedSurahNum"
+              @change="loadSurah(Number(($event.target as HTMLSelectElement).value))"
+            >
+              <option v-for="s in surahs" :key="s.number" :value="s.number">
+                {{ toPersianDigits(s.number) }}. {{ s.name }} ({{ toPersianDigits(s.ayahCount) }} آیه)
+              </option>
+            </select>
+          </div>
+
+          <div v-else class="control-item">
+            <label for="quran-page-input">صفحه مصحف (۱ تا ۶۰۴)</label>
+            <div class="page-stepper">
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                aria-label="صفحه قبلی"
+                :disabled="selectedPageNum <= 1"
+                @click="loadPage(selectedPageNum - 1)"
+              >
+                <ChevronRight :size="15" aria-hidden="true" />
+              </button>
+              <input
+                id="quran-page-input"
+                v-model.number="pageInput"
+                type="number"
+                min="1"
+                max="604"
+                class="input page-num-input tabular"
+                dir="ltr"
+                @keyup.enter="loadPage(pageInput)"
+                @change="loadPage(pageInput)"
+              />
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                aria-label="صفحه بعدی"
+                :disabled="selectedPageNum >= 604"
+                @click="loadPage(selectedPageNum + 1)"
+              >
+                <ChevronLeft :size="15" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div class="control-item">
+            <label for="quran-translation-select">مترجم فارسی</label>
+            <select id="quran-translation-select" v-model="translationEdition" class="select" @change="reloadCurrentQuran">
+              <option value="fa.makarem">آیت‌الله مکارم شیرازی</option>
+              <option value="fa.ansarian">استاد حسین انصاریان</option>
+            </select>
+          </div>
+
+          <div class="control-item">
+            <label for="quran-reciter-select">قاری</label>
+            <select id="quran-reciter-select" v-model="selectedReciter" class="select" @change="reloadCurrentQuran">
+              <option v-for="r in RECITERS" :key="r.id" :value="r.id">{{ r.label }}</option>
+            </select>
+          </div>
+
+          <div class="control-item">
+            <label>تنظیمات خوانش</label>
+            <div class="zoom-row">
+              <button type="button" class="btn btn-outline btn-sm" aria-label="کاهش اندازه خط عربی" @click="fontSize = Math.max(18, fontSize - 2)">A-</button>
+              <span class="tabular">{{ toPersianDigits(fontSize) }}px</span>
+              <button type="button" class="btn btn-outline btn-sm" aria-label="افزایش اندازه خط عربی" @click="fontSize = Math.min(36, fontSize + 2)">A+</button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm"
+                :aria-pressed="showQuranTranslation"
+                @click="showQuranTranslation = !showQuranTranslation"
+              >
+                <Eye v-if="showQuranTranslation" :size="14" aria-hidden="true" />
+                <EyeOff v-else :size="14" aria-hidden="true" />
+                <span>{{ showQuranTranslation ? 'مخفی‌کردن ترجمه' : 'نمایش ترجمه' }}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      <div v-if="loadingQuran" class="card empty-state">در حال بارگذاری سوره و آیات...</div>
+      <div v-if="loadingQuran" class="card empty-state">
+        {{ quranMode === 'page' ? 'در حال بارگذاری صفحه مصحف و آیات...' : 'در حال بارگذاری سوره و آیات...' }}
+      </div>
 
-      <div v-else-if="surahDetail" class="card surah-sheet">
-        <div class="surah-head">
-          <span class="badge badge-primary">سوره شماره {{ toPersianDigits(surahDetail.number) }}</span>
+      <div v-else-if="(quranMode === 'surah' && surahDetail) || (quranMode === 'page' && pageDetail)" class="card surah-sheet">
+        <div v-if="quranMode === 'surah' && surahDetail" class="surah-head">
+          <div class="dua-badges">
+            <span class="badge badge-primary">سوره شماره {{ toPersianDigits(surahDetail.number) }}</span>
+            <span class="badge badge-neutral">{{ toPersianDigits(surahDetail.ayahs.length) }} آیه</span>
+            <span v-if="activeReciterLabel" class="badge badge-accent">قاری: {{ activeReciterLabel }}</span>
+          </div>
           <h2 class="surah-arabic">{{ surahDetail.name }}</h2>
-          <p class="muted">
-            {{ surahDetail.persianName }} • {{ toPersianDigits(surahDetail.ayahs.length) }} آیه
-          </p>
+          <p class="muted">{{ surahDetail.persianName }}</p>
+          <div v-if="hasActiveAudio" class="surah-head-actions">
+            <button
+              type="button"
+              class="btn btn-sm"
+              :class="isAudioPlaying ? 'btn-outline' : 'btn-primary'"
+              @click="playAllActiveAyahs"
+            >
+              <Pause v-if="isAudioPlaying" :size="15" aria-hidden="true" />
+              <Play v-else :size="15" aria-hidden="true" />
+              <span>{{ isAudioPlaying ? 'توقف پخش سوره' : 'پخش کل سوره' }}</span>
+            </button>
+          </div>
         </div>
 
-        <div v-if="activeAudioUrl" class="shared-audio-bar" role="region" aria-label="پخش‌کننده تلاوت آیه">
-          <div class="shared-audio-meta">
-            <Volume2 :size="16" aria-hidden="true" />
-            <span>در حال پخش آیه {{ playingAyahNum ? toPersianDigits(playingAyahNum) : '' }}</span>
+        <div v-else-if="quranMode === 'page' && pageDetail" class="surah-head">
+          <div class="dua-badges">
+            <span class="badge badge-primary">صفحه {{ toPersianDigits(pageDetail.page) }} از ۶۰۴</span>
+            <span class="badge badge-neutral">جزء {{ toPersianDigits(pageDetail.juz) }}</span>
+            <span class="badge badge-neutral">{{ toPersianDigits(pageDetail.ayahs.length) }} آیه</span>
+            <span v-if="activeReciterLabel" class="badge badge-accent">قاری: {{ activeReciterLabel }}</span>
           </div>
-          <audio
-            ref="sharedAudioRef"
-            :src="activeAudioUrl"
-            controls
-            class="ayah-audio"
-            @play="isAudioPlaying = true"
-            @pause="isAudioPlaying = false"
-            @ended="isAudioPlaying = false"
-          />
+          <h2 class="surah-arabic">صفحه {{ toPersianDigits(pageDetail.page) }} مصحف شریف</h2>
+          <p class="muted">
+            {{ pageDetail.surahNames.join(' · ') }}
+          </p>
+          <div v-if="hasActiveAudio" class="surah-head-actions">
+            <button
+              type="button"
+              class="btn btn-sm"
+              :class="isAudioPlaying ? 'btn-outline' : 'btn-primary'"
+              @click="playAllActiveAyahs"
+            >
+              <Pause v-if="isAudioPlaying" :size="15" aria-hidden="true" />
+              <Play v-else :size="15" aria-hidden="true" />
+              <span>{{ isAudioPlaying ? 'توقف پخش صفحه' : 'پخش کل صفحه' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <audio
+          v-if="activeAudioUrl"
+          ref="sharedAudioRef"
+          :src="activeAudioUrl"
+          preload="auto"
+          class="sr-audio"
+          @play="isAudioPlaying = true"
+          @pause="isAudioPlaying = false"
+          @ended="handleAyahAudioEnded"
+          @timeupdate="onAudioTimeUpdate"
+          @loadedmetadata="onAudioLoadedMetadata"
+        />
+
+        <div v-if="activeAudioUrl" class="shared-audio-bar" role="region" aria-label="پخش‌کننده تلاوت آیه">
+          <div class="shared-audio-progress-line" :style="{ width: `${quranProgressPercent}%` }" aria-hidden="true" />
+
+          <div class="shared-audio-main">
+            <div class="shared-audio-transport">
+              <button
+                type="button"
+                class="player-play-circle"
+                :aria-label="isAudioPlaying ? 'توقف موقت تلاوت' : 'ادامه پخش تلاوت'"
+                @click="toggleCurrentPlayPause"
+              >
+                <Pause v-if="isAudioPlaying" :size="17" aria-hidden="true" />
+                <Play v-else :size="17" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm player-step-btn"
+                aria-label="آیه قبلی"
+                :disabled="playingAyahIdx === null || playingAyahIdx <= 0"
+                @click="stepAyahAudio(-1)"
+              >
+                <ChevronRight :size="15" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline btn-sm player-step-btn"
+                aria-label="آیه بعدی"
+                :disabled="playingAyahIdx === null || playingAyahIdx >= activeAyahs.length - 1"
+                @click="stepAyahAudio(1)"
+              >
+                <ChevronLeft :size="15" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div class="shared-audio-info">
+              <div class="shared-audio-meta">
+                <Volume2 :size="15" aria-hidden="true" />
+                <span>
+                  <template v-if="quranMode === 'page' && activePlayingAyah?.surahName">
+                    {{ activePlayingAyah.surahName.replace('سُورَةُ ', 'سوره ') }} • آیه {{ toPersianDigits(activePlayingAyah.numberInSurah) }}
+                  </template>
+                  <template v-else>
+                    آیه {{ playingAyahIdx !== null ? toPersianDigits(playingAyahIdx + 1) : '' }} از
+                    {{ toPersianDigits(activeAyahs.length) }}
+                  </template>
+                </span>
+                <span class="shared-audio-reciter muted">• {{ activeReciterLabel }}</span>
+              </div>
+              <div class="shared-audio-scrubber" dir="ltr">
+                <span class="time-label tabular">{{ formatAudioTime(audioCurrentTime) }}</span>
+                <input
+                  type="range"
+                  class="audio-range"
+                  min="0"
+                  :max="audioDuration || 1"
+                  step="0.1"
+                  :value="audioCurrentTime"
+                  aria-label="نوار پیشرفت تلاوت آیه"
+                  @input="seekAudio"
+                />
+                <span class="time-label tabular">{{ formatAudioTime(audioDuration) }}</span>
+              </div>
+            </div>
+
+            <div class="shared-audio-controls">
+              <button
+                type="button"
+                class="btn btn-sm"
+                :class="autoAdvance ? 'btn-primary' : 'btn-outline'"
+                :aria-pressed="autoAdvance"
+                @click="autoAdvance = !autoAdvance"
+              >
+                <Repeat :size="14" aria-hidden="true" />
+                <span>پخش پیوسته</span>
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                aria-label="بستن پخش‌کننده"
+                @click="stopSharedAudio"
+              >
+                <X :size="16" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="ayah-list">
-          <div v-for="ayah in surahDetail.ayahs" :key="ayah.numberInSurah" class="ayah-row">
-            <div class="ayah-top">
-              <span class="ayah-num">آیه {{ toPersianDigits(ayah.numberInSurah) }}</span>
-              <button
-                v-if="ayah.audio"
-                type="button"
-                class="btn btn-outline btn-sm ayah-play-btn"
-                :class="{ 'is-playing': playingAyahNum === ayah.numberInSurah && isAudioPlaying }"
-                :aria-label="
-                  playingAyahNum === ayah.numberInSurah && isAudioPlaying
-                    ? `توقف تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
-                    : `پخش تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
-                "
-                @click="toggleAyahAudio(ayah)"
-              >
-                <Pause v-if="playingAyahNum === ayah.numberInSurah && isAudioPlaying" :size="14" aria-hidden="true" />
-                <Play v-else :size="14" aria-hidden="true" />
-                <span>{{ playingAyahNum === ayah.numberInSurah && isAudioPlaying ? 'توقف' : 'پخش تلاوت' }}</span>
-              </button>
+          <template v-for="(ayah, idx) in activeAyahs" :key="`${ayah.surahNumber || selectedSurahNum}-${ayah.numberInSurah}-${idx}`">
+            <div
+              v-if="quranMode === 'page' && ayah.surahName && (idx === 0 || ayah.surahNumber !== activeAyahs[idx - 1]?.surahNumber)"
+              class="page-surah-divider"
+            >
+              <span class="page-surah-divider-title">{{ ayah.surahName }}</span>
             </div>
-            <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">{{ ayah.arabic }}</p>
-            <p class="ayah-fa">{{ ayah.translation }}</p>
-          </div>
+
+            <div
+              :id="`ayah-row-${idx}`"
+              class="ayah-row"
+              :class="{ 'is-playing-row': playingAyahIdx === idx }"
+            >
+              <div class="ayah-top">
+                <span class="ayah-medallion">﴿{{ toPersianDigits(ayah.numberInSurah) }}﴾</span>
+                <div class="ayah-actions">
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm ayah-action-btn"
+                    :aria-label="`کپی متن آیه ${toPersianDigits(ayah.numberInSurah)}`"
+                    @click="copyAyah(ayah, idx)"
+                  >
+                    <Check v-if="copiedAyahIdx === idx" :size="14" aria-hidden="true" />
+                    <Copy v-else :size="14" aria-hidden="true" />
+                    <span>{{ copiedAyahIdx === idx ? 'کپی شد' : 'کپی' }}</span>
+                  </button>
+                  <button
+                    v-if="ayah.audio"
+                    type="button"
+                    class="btn btn-outline btn-sm ayah-play-btn"
+                    :class="{ 'is-playing': playingAyahIdx === idx && isAudioPlaying }"
+                    :aria-label="
+                      playingAyahIdx === idx && isAudioPlaying
+                        ? `توقف تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
+                        : `پخش تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
+                    "
+                    @click="toggleAyahAudio(idx)"
+                  >
+                    <Pause v-if="playingAyahIdx === idx && isAudioPlaying" :size="14" aria-hidden="true" />
+                    <Play v-else :size="14" aria-hidden="true" />
+                    <span>{{ playingAyahIdx === idx && isAudioPlaying ? 'توقف' : 'پخش تلاوت' }}</span>
+                  </button>
+                </div>
+              </div>
+              <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">{{ ayah.arabic }}</p>
+              <p v-if="showQuranTranslation" class="ayah-fa">{{ ayah.translation }}</p>
+            </div>
+          </template>
+        </div>
+
+        <div v-if="quranMode === 'surah'" class="dua-nav-footer">
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            :disabled="selectedSurahNum <= 1"
+            @click="loadSurah(selectedSurahNum - 1); scrollToSurahTop()"
+          >
+            <ChevronRight :size="16" aria-hidden="true" />
+            <span>سوره قبلی</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="scrollToSurahTop">
+            بازگشت به بالا
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="selectedSurahNum >= 114"
+            @click="loadSurah(selectedSurahNum + 1); scrollToSurahTop()"
+          >
+            <span>سوره بعدی</span>
+            <ChevronLeft :size="16" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div v-else class="dua-nav-footer">
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            :disabled="selectedPageNum <= 1"
+            @click="loadPage(selectedPageNum - 1); scrollToSurahTop()"
+          >
+            <ChevronRight :size="16" aria-hidden="true" />
+            <span>صفحه قبلی</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="scrollToSurahTop">
+            بازگشت به بالا
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="selectedPageNum >= 604"
+            @click="loadPage(selectedPageNum + 1); scrollToSurahTop()"
+          >
+            <span>صفحه بعدی</span>
+            <ChevronLeft :size="16" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </template>
@@ -1374,12 +1808,82 @@ onMounted(async () => {
   font-size: 1.25rem;
 }
 
+.quran-controls-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.mode-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+.mode-switch {
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.mode-switch-btn {
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.mode-switch-btn:hover {
+  color: var(--text-main);
+}
+.mode-switch-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+[data-theme='dark'] .mode-switch-btn.active {
+  color: #042f2e;
+}
+.page-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.page-num-input {
+  text-align: center;
+  font-weight: 700;
+  min-width: 72px;
+}
+.page-surah-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 6px 0 2px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 11%, var(--bg-subtle));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border-color));
+}
+.page-surah-divider-title {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--primary);
+}
 .controls-bar {
   display: grid;
-  grid-template-columns: 1.3fr 1fr auto;
+  grid-template-columns: minmax(180px, 1.3fr) minmax(160px, 1fr) minmax(165px, 1fr) auto;
   gap: 14px;
   align-items: end;
-  margin-bottom: 20px;
 }
 .sahifa-controls {
   display: flex;
@@ -1393,9 +1897,18 @@ onMounted(async () => {
   gap: 14px;
   align-items: end;
 }
+@media (max-width: 1080px) {
+  .controls-bar {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 @media (max-width: 900px) {
-  .controls-bar,
   .controls-bar-inner {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .controls-bar {
     grid-template-columns: 1fr;
   }
 }
@@ -1564,19 +2077,22 @@ onMounted(async () => {
   gap: 20px;
 }
 .ayah-row {
-  padding-bottom: 18px;
+  padding: 14px 16px 18px;
+  border-radius: 12px;
+  border: 1px solid transparent;
   border-bottom: 1px dashed var(--border-color);
+  scroll-margin-top: 210px;
+  transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
 }
 .ayah-row:last-child {
   border-bottom: none;
-  padding-bottom: 0;
 }
 .ayah-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
 }
 .ayah-num {
@@ -1587,21 +2103,138 @@ onMounted(async () => {
   font-size: 0.78rem;
   font-weight: 700;
 }
+.ayah-medallion {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  padding: 2px 11px;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.ayah-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ayah-action-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+.surah-head-actions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+}
+.sr-audio {
+  display: none;
+}
 .shared-audio-bar {
   position: sticky;
-  top: 76px;
-  z-index: 20;
+  top: 114px;
+  z-index: 25;
+  overflow: hidden;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--border-color));
+  box-shadow: var(--shadow-md);
+}
+.shared-audio-progress-line {
+  height: 3px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transition: width 0.3s ease;
+}
+.shared-audio-main {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 14px;
-  margin-bottom: 18px;
-  border-radius: 12px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-color);
+  gap: 12px;
+  padding: 11px 14px;
+}
+.shared-audio-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.player-play-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: var(--primary);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, background-color 0.16s ease;
+}
+[data-theme='dark'] .player-play-circle {
+  color: #042f2e;
+}
+.player-play-circle:hover {
+  background: var(--primary-hover);
+  transform: scale(1.04);
+}
+.player-step-btn {
+  min-height: 34px;
+  padding: 6px 9px;
+}
+.shared-audio-info {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shared-audio-scrubber {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.audio-range {
+  flex: 1;
+  min-width: 80px;
+  height: 4px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.time-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  min-width: 32px;
+  text-align: center;
+}
+.shared-audio-reciter {
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+.shared-audio-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ayah-row.is-playing-row {
+  background: color-mix(in srgb, var(--primary) 6%, var(--bg-card));
+  border-color: color-mix(in srgb, var(--primary) 26%, transparent);
+  border-inline-start: 3px solid var(--primary);
   box-shadow: var(--shadow-sm);
+}
+@media (max-width: 768px) {
+  .shared-audio-bar {
+    top: 60px;
+  }
+  .ayah-row {
+    scroll-margin-top: 175px;
+    padding: 12px 10px 16px;
+  }
+  .shared-audio-reciter {
+    display: none;
+  }
 }
 .shared-audio-meta {
   display: inline-flex;

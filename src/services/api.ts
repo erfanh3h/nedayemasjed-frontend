@@ -14,6 +14,7 @@ import type {
   PostItem,
   ProgramEnrollmentItem,
   PublicUser,
+  QuranPageDetail,
   QuranSurahDetail,
   QuranSurahMeta,
   SiteSettings,
@@ -234,6 +235,14 @@ export class PublicApi {
     if (reciter) params.set('reciter', reciter)
     const qs = params.toString()
     return this.request(`/api/public/quran/surah/${surahNumber}${qs ? `?${qs}` : ''}`)
+  }
+
+  static getQuranPage(pageNumber: number, edition?: string, reciter?: string): Promise<QuranPageDetail> {
+    const params = new URLSearchParams()
+    if (edition) params.set('edition', edition)
+    if (reciter) params.set('reciter', reciter)
+    const qs = params.toString()
+    return this.request(`/api/public/quran/page/${pageNumber}${qs ? `?${qs}` : ''}`)
   }
 
   static getRecentDonations(): Promise<{

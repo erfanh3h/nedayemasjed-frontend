@@ -369,17 +369,31 @@ export interface QuranSurahMeta {
   revelationType: string
 }
 
+export interface QuranAyah {
+  number?: number
+  numberInSurah: number
+  surahNumber?: number
+  surahName?: string
+  juz?: number
+  arabic: string
+  translation: string
+  audio: string
+}
+
 export interface QuranSurahDetail {
   number: number
   name: string
   persianName: string
   translationEdition: string
-  ayahs: Array<{
-    numberInSurah: number
-    arabic: string
-    translation: string
-    audio: string
-  }>
+  ayahs: QuranAyah[]
+}
+
+export interface QuranPageDetail {
+  page: number
+  juz: number
+  surahNames: string[]
+  translationEdition: string
+  ayahs: QuranAyah[]
 }
 
 export interface ZikrState {
