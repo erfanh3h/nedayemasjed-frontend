@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   BookHeart,
   Check,
@@ -8,7 +9,6 @@ import {
   Copy,
   Eye,
   EyeOff,
-  Gauge,
   Heart,
   List,
   Pause,
@@ -21,6 +21,7 @@ import {
 import type { SahifaDua, SahifaVerse } from '../../data/sahifaSajjadiya'
 import { PublicApi } from '../../services/api'
 import { appStore } from '../../stores/appStore'
+import { audioStore } from '../../stores/audioStore'
 import type { DevotionalTextItem } from '../../types'
 import { toPersianDigits } from '../../utils/jalali'
 import { useDialogA11y } from '../../utils/useDialogA11y'
@@ -28,6 +29,7 @@ import { useDialogA11y } from '../../utils/useDialogA11y'
 const SAHIFA_PREFS_KEY = 'nedayemasjed_sahifa_prefs_v1'
 const SAHIFA_FAVS_KEY = 'nedayemasjed_sahifa_favs_v1'
 
+const route = useRoute()
 const sahifaDuas = ref<SahifaDua[]>([])
 const sahifaCategories = ref<string[]>(['همه دعاها'])
 const loadingSahifa = ref(false)
@@ -49,60 +51,24 @@ const activeDuaVerses = ref<SahifaVerse[]>([])
 const activeDuaAudioUrl = ref('')
 const loadingDuaContent = ref(false)
 const syncingAudios = ref(false)
-const sahifaAudioRef = ref<HTMLAudioElement | null>(null)
-const isAudioPlaying = ref(false)
-const audioCurrentTime = ref(0)
-const audioDuration = ref(0)
-const audioPlaybackRate = ref(1)
-const SPEED_OPTIONS = [0.85, 1, 1.2]
 
 const currentDuaAudioUrl = computed(() => activeDuaAudioUrl.value)
-
-function formatAudioTime(sec: number): string {
-  if (!Number.isFinite(sec) || sec < 0) return '۰:۰۰'
-  const total = Math.floor(sec)
-  const mins = Math.floor(total / 60)
-  const secs = total % 60
-  return `${toPersianDigits(mins)}:${toPersianDigits(String(secs).padStart(2, '0'))}`
-}
-
-function stopSahifaAudio() {
-  if (sahifaAudioRef.value) {
-    sahifaAudioRef.value.pause()
-    sahifaAudioRef.value.currentTime = 0
-  }
-  isAudioPlaying.value = false
-  audioCurrentTime.value = 0
-  audioDuration.value = 0
-}
+const currentDuaTrackId = computed(() => (selectedDua.value ? `sahifa-${selectedDua.value.number}` : ''))
+const isCurrentDuaActive = computed(() => audioStore.isTrackActive(currentDuaTrackId.value))
+const isCurrentDuaPlaying = computed(() => audioStore.isTrackPlaying(currentDuaTrackId.value))
 
 async function toggleSahifaAudio() {
-  if (!sahifaAudioRef.value || !currentDuaAudioUrl.value) return
-  if (sahifaAudioRef.value.paused) {
-    sahifaAudioRef.value.playbackRate = audioPlaybackRate.value
-    await sahifaAudioRef.value.play().catch(() => {
-      appStore.toast('امکان پخش فایل صوتی این دعا وجود ندارد.', 'error')
-    })
-  } else {
-    sahifaAudioRef.value.pause()
-  }
-}
-
-function cycleAudioSpeed() {
-  const idx = SPEED_OPTIONS.indexOf(audioPlaybackRate.value)
-  audioPlaybackRate.value = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]
-  if (sahifaAudioRef.value) {
-    sahifaAudioRef.value.playbackRate = audioPlaybackRate.value
-  }
-}
-
-function seekSahifaAudio(ev: Event) {
-  if (!sahifaAudioRef.value) return
-  const val = Number((ev.target as HTMLInputElement).value)
-  if (Number.isFinite(val)) {
-    sahifaAudioRef.value.currentTime = val
-    audioCurrentTime.value = val
-  }
+  if (!selectedDua.value || !currentDuaAudioUrl.value) return
+  await audioStore.playTrack({
+    id: `sahifa-${selectedDua.value.number}`,
+    type: 'sahifa',
+    url: currentDuaAudioUrl.value,
+    title: selectedDua.value.titleFa,
+    subtitle: `صحیفه سجادیه · دعای ${toPersianDigits(selectedDua.value.number)} از ۵۴`,
+    badge: 'صحیفه سجادیه',
+    route: `/quran?tab=sahifa&dua=${selectedDua.value.number}`,
+    duaNumber: selectedDua.value.number,
+  })
 }
 
 async function loadDuaFromServer(duaNumber: number, forceRefresh = false) {
@@ -258,7 +224,6 @@ watch(filteredSahifaDuas, (list) => {
 })
 
 function selectDua(num: number) {
-  stopSahifaAudio()
   selectedDuaNumber.value = num
   mobileDrawerOpen.value = false
   loadDuaFromServer(num)
@@ -297,15 +262,51 @@ async function copyFullDua(dua: SahifaDua) {
   }
 }
 
+function restoreSahifaDuaFromRouteOrPlayer() {
+  const qDua = Number(route.query.dua || 0)
+  const targetDua =
+    qDua >= 1 && qDua <= 54
+      ? qDua
+      : audioStore.track?.type === 'sahifa' && audioStore.track.duaNumber
+        ? audioStore.track.duaNumber
+        : 0
+  if (targetDua >= 1 && targetDua <= 54) {
+    onlyFavorites.value = false
+    sahifaCategory.value = 'همه دعاها'
+    sahifaSearch.value = ''
+    if (selectedDuaNumber.value !== targetDua) {
+      selectedDuaNumber.value = targetDua
+      loadDuaFromServer(targetDua)
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+}
+
+watch(
+  () => route.query.dua,
+  () => {
+    if (route.query.dua) restoreSahifaDuaFromRouteOrPlayer()
+  },
+)
+
+watch(
+  () => audioStore.restoreSeq,
+  () => {
+    if (audioStore.track?.type === 'sahifa') {
+      restoreSahifaDuaFromRouteOrPlayer()
+    }
+  },
+)
+
 onMounted(async () => {
   loadLocalPrefs()
+  const qDua = Number(route.query.dua || 0)
+  if (qDua >= 1 && qDua <= 54) {
+    selectedDuaNumber.value = qDua
+  }
   await ensureSahifaLoaded()
   loadDuaFromServer(selectedDuaNumber.value)
   loadExtraSahifa()
-})
-
-onBeforeUnmount(() => {
-  stopSahifaAudio()
 })
 </script>
 
@@ -500,54 +501,33 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <!-- Sahifa Dua Audio Player -->
+          <!-- Sahifa Dua Audio Trigger (plays in persistent global player) -->
           <div v-if="currentDuaAudioUrl" class="sahifa-audio-bar" role="region" aria-label="پخش صوت دعا">
-            <audio
-              ref="sahifaAudioRef"
-              :src="currentDuaAudioUrl"
-              preload="none"
-              class="sr-audio"
-              @play="isAudioPlaying = true"
-              @pause="isAudioPlaying = false"
-              @ended="isAudioPlaying = false"
-              @timeupdate="audioCurrentTime = sahifaAudioRef?.currentTime || 0"
-              @loadedmetadata="audioDuration = sahifaAudioRef?.duration || 0"
-            />
             <button
               type="button"
               class="sahifa-play-btn"
-              :aria-label="isAudioPlaying ? 'توقف پخش دعا' : 'پخش صوت دعا'"
+              :aria-label="isCurrentDuaPlaying ? 'توقف پخش دعا' : 'پخش صوت دعا'"
               @click="toggleSahifaAudio"
             >
-              <Pause v-if="isAudioPlaying" :size="16" aria-hidden="true" />
+              <Pause v-if="isCurrentDuaPlaying" :size="16" aria-hidden="true" />
               <Play v-else :size="16" aria-hidden="true" />
             </button>
-            <span class="sahifa-audio-label">
-              <Volume2 :size="14" aria-hidden="true" />
-              <span>پخش صوت دعا</span>
-            </span>
-            <div class="sahifa-scrubber" dir="ltr">
-              <span class="time-label tabular">{{ formatAudioTime(audioCurrentTime) }}</span>
-              <input
-                type="range"
-                class="audio-range"
-                min="0"
-                :max="audioDuration || 1"
-                step="0.5"
-                :value="audioCurrentTime"
-                aria-label="نوار پیشرفت صوت دعا"
-                @input="seekSahifaAudio"
-              />
-              <span class="time-label tabular">{{ formatAudioTime(audioDuration) }}</span>
+            <div class="sahifa-audio-meta">
+              <span class="sahifa-audio-label">
+                <Volume2 :size="14" aria-hidden="true" />
+                <span>{{ isCurrentDuaPlaying ? 'در حال پخش صوت دعا' : 'پخش صوت دعا' }}</span>
+              </span>
+              <span v-if="isCurrentDuaActive && audioStore.duration" class="muted small tabular">
+                {{ audioStore.formatTime(audioStore.currentTime) }} / {{ audioStore.formatTime(audioStore.duration) }}
+              </span>
             </div>
             <button
               type="button"
-              class="btn btn-outline btn-sm sahifa-speed-btn tabular"
-              title="سرعت پخش"
-              @click="cycleAudioSpeed"
+              class="btn btn-sm"
+              :class="isCurrentDuaPlaying ? 'btn-primary' : 'btn-outline'"
+              @click="toggleSahifaAudio"
             >
-              <Gauge :size="13" aria-hidden="true" />
-              <span dir="ltr">{{ audioPlaybackRate }}×</span>
+              {{ isCurrentDuaPlaying ? 'توقف موقت' : isCurrentDuaActive ? 'ادامه پخش' : 'پخش در پخش‌کننده' }}
             </button>
           </div>
 
@@ -911,15 +891,24 @@ onBeforeUnmount(() => {
 
 .sahifa-audio-bar {
   margin: 14px auto 0;
-  max-width: 620px;
+  max-width: 560px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
   padding: 9px 12px;
   border-radius: 12px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-color);
+}
+
+.sahifa-audio-meta {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .sahifa-play-btn {

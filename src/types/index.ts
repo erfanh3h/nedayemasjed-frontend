@@ -386,6 +386,8 @@ export interface QuranSurahDetail {
   name: string
   persianName: string
   translationEdition: string
+  bismillahAudio?: string
+  bismillahTranslationAudio?: string
   ayahs: QuranAyah[]
 }
 

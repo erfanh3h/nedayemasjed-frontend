@@ -7,6 +7,8 @@ import {
   Image as ImageIcon,
   Maximize2,
   Music,
+  Pause,
+  Play,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-vue-next'
 import PaginationBar from '../components/PaginationBar.vue'
 import { PublicApi } from '../services/api'
+import { audioStore } from '../stores/audioStore'
 import type { MediaItem } from '../types'
 import { formatJalaliDate, formatNumberFa, mediaCategoryLabel, mediaTypeLabel, resolveMediaUrl } from '../utils/format'
 import { useDialogA11y } from '../utils/useDialogA11y'
@@ -27,6 +30,18 @@ const loading = ref(true)
 const mediaType = ref('')
 const categoryFilter = ref('')
 const search = ref('')
+function toggleMediaAudio(m: MediaItem) {
+  audioStore.playTrack({
+    id: `media-${m.id}`,
+    type: 'media',
+    url: resolveMediaUrl(m.url),
+    title: m.title,
+    subtitle: mediaCategoryLabel(m.category),
+    badge: 'آرشیو صوت',
+    route: '/media',
+  })
+}
+
 const lightboxItem = ref<MediaItem | null>(null)
 const lightboxRef = ref<HTMLElement | null>(null)
 const isLightboxOpen = computed(() => Boolean(lightboxItem.value))
@@ -191,9 +206,30 @@ onMounted(loadMedia)
           <span class="zoom-badge" aria-hidden="true"><Maximize2 :size="14" /></span>
         </button>
         <video v-else-if="m.media_type === 'video'" controls :src="resolveMediaUrl(m.url)" class="media-video" />
-        <div v-else-if="m.media_type === 'audio'" class="audio-wrap">
-          <Music :size="28" color="var(--primary)" />
-          <audio controls :src="resolveMediaUrl(m.url)" style="width: 100%" />
+        <div
+          v-else-if="m.media_type === 'audio'"
+          class="audio-wrap"
+          :class="{ 'audio-active': audioStore.isTrackActive(`media-${m.id}`) }"
+        >
+          <Music :size="28" color="var(--primary)" aria-hidden="true" />
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="audioStore.isTrackPlaying(`media-${m.id}`) ? 'btn-primary' : 'btn-outline'"
+            @click="toggleMediaAudio(m)"
+          >
+            <Pause v-if="audioStore.isTrackPlaying(`media-${m.id}`)" :size="15" aria-hidden="true" />
+            <Play v-else :size="15" aria-hidden="true" />
+            <span>
+              {{
+                audioStore.isTrackPlaying(`media-${m.id}`)
+                  ? 'در حال پخش · توقف'
+                  : audioStore.isTrackActive(`media-${m.id}`)
+                    ? 'ادامه پخش'
+                    : 'پخش فایل صوتی'
+              }}
+            </span>
+          </button>
         </div>
         <div v-else class="doc-wrap">
           <FileText :size="28" color="var(--primary)" />
@@ -449,10 +485,17 @@ onMounted(loadMedia)
   padding: 20px;
   border-radius: 12px;
   background: var(--bg-subtle);
+  border: 1px solid transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 12px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.audio-wrap.audio-active {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
 }
 
 .meta-top {

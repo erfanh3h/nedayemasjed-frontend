@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   Bookmark,
   Check,
@@ -8,11 +9,9 @@ import {
   Copy,
   Eye,
   EyeOff,
-  Gauge,
   LayoutList,
   Pause,
   Play,
-  Repeat,
   RotateCcw,
   ScrollText,
   Search,
@@ -22,6 +21,7 @@ import {
 import { QURAN_JUZ_LIST } from '../../data/khatmQuran'
 import { PublicApi } from '../../services/api'
 import { appStore } from '../../stores/appStore'
+import { audioStore } from '../../stores/audioStore'
 import type { QuranAyah, QuranPageDetail, QuranSurahDetail, QuranSurahMeta } from '../../types'
 import { toPersianDigits } from '../../utils/jalali'
 
@@ -29,6 +29,8 @@ const props = defineProps<{
   surahs: QuranSurahMeta[]
   externalSurahTrigger?: { surah: number; seq: number } | null
 }>()
+
+const route = useRoute()
 
 type QuranMode = 'surah' | 'page'
 type ReadingStyle = 'cards' | 'mushaf'
@@ -66,8 +68,6 @@ const RECITERS = [
   { id: 'ar.mahermuaiqly', label: 'ماهر المعیقلی' },
 ]
 
-const SPEED_OPTIONS = [0.85, 1, 1.15, 1.3]
-
 const translationEdition = 'fa.makarem'
 const quranMode = ref<QuranMode>('surah')
 const readingStyle = ref<ReadingStyle>('cards')
@@ -77,7 +77,6 @@ const pageInput = ref(1)
 const juzJumpVal = ref('')
 const selectedReciter = ref('ar.alafasy')
 const audioPlayMode = ref<AudioPlayMode>('arabic')
-const playbackRate = ref(1)
 const fontSize = ref(25)
 const showQuranTranslation = ref(true)
 
@@ -89,15 +88,37 @@ const loadingQuran = ref(true)
 const copiedAyahIdx = ref<number | null>(null)
 const savedBookmark = ref<QuranBookmark | null>(null)
 
-// Single shared audio player state
-const sharedAudioRef = ref<HTMLAudioElement | null>(null)
-const activeAudioUrl = ref('')
-const playingAyahIdx = ref<number | null>(null)
-const playingStage = ref<PlayingStage>('arabic')
-const isAudioPlaying = ref(false)
-const autoAdvance = ref(true)
-const audioCurrentTime = ref(0)
-const audioDuration = ref(0)
+// Derive active Quran audio state from global audioStore
+const isCurrentViewPlaying = computed(() => {
+  const q = audioStore.quran
+  if (!q || audioStore.track?.type !== 'quran') return false
+  if (quranMode.value === 'page') {
+    return q.mode === 'page' && q.pageNumber === selectedPageNum.value
+  }
+  return q.mode === 'surah' && q.surahNumber === selectedSurahNum.value
+})
+
+const showBismillahBanner = computed(() => {
+  if (quranMode.value !== 'surah' || !surahDetail.value) return false
+  return surahDetail.value.number !== 1 && surahDetail.value.number !== 9
+})
+
+const bismillahOffset = computed(() => (showBismillahBanner.value ? 1 : 0))
+
+const playingAyahIdx = computed<number | null>(() => {
+  if (!isCurrentViewPlaying.value || !audioStore.quran) return null
+  const idx = audioStore.quran.ayahIndex - bismillahOffset.value
+  return idx >= 0 ? idx : null
+})
+
+const isBismillahPlaying = computed(
+  () => isCurrentViewPlaying.value && showBismillahBanner.value && audioStore.quran?.ayahIndex === 0 && audioStore.isPlaying,
+)
+
+const playingStage = computed<PlayingStage>(() =>
+  isCurrentViewPlaying.value && audioStore.quran ? audioStore.quran.stage : 'arabic',
+)
+const isAudioPlaying = computed(() => isCurrentViewPlaying.value && audioStore.isPlaying)
 
 function loadPrefs() {
   try {
@@ -110,9 +131,6 @@ function loadPrefs() {
       if (parsed.reciter && RECITERS.some((r) => r.id === parsed.reciter)) selectedReciter.value = parsed.reciter
       if (parsed.audioMode === 'arabic' || parsed.audioMode === 'both' || parsed.audioMode === 'translation') {
         audioPlayMode.value = parsed.audioMode
-      }
-      if (typeof parsed.playbackRate === 'number' && SPEED_OPTIONS.includes(parsed.playbackRate)) {
-        playbackRate.value = parsed.playbackRate
       }
     }
     const bm = localStorage.getItem(BOOKMARK_KEY)
@@ -134,7 +152,6 @@ function savePrefs() {
         readingStyle: readingStyle.value,
         reciter: selectedReciter.value,
         audioMode: audioPlayMode.value,
-        playbackRate: playbackRate.value,
       }),
     )
   } catch {
@@ -142,7 +159,12 @@ function savePrefs() {
   }
 }
 
-watch([fontSize, showQuranTranslation, readingStyle, selectedReciter, audioPlayMode, playbackRate], savePrefs)
+watch([fontSize, showQuranTranslation, readingStyle, selectedReciter, audioPlayMode], savePrefs)
+watch(audioPlayMode, (mode) => {
+  if (audioStore.quran) {
+    audioStore.setQuranPlayMode(mode)
+  }
+})
 
 const filteredSurahs = computed(() => {
   const q = surahSearch.value.trim().toLowerCase()
@@ -158,67 +180,48 @@ const filteredSurahs = computed(() => {
 
 const currentSurahMeta = computed(() => props.surahs.find((s) => s.number === selectedSurahNum.value) || null)
 
-const activeAyahs = computed<QuranAyah[]>(() =>
-  quranMode.value === 'page' ? pageDetail.value?.ayahs || [] : surahDetail.value?.ayahs || [],
-)
+const BISMILLAH_PREFIX_RE =
+  /^ب[\u064B-\u065F\u0670]*س[\u064B-\u065F\u0670]*م[\u064B-\u065F\u0670]*\s+[\u0627\u0671]ل[\u064B-\u065F\u0670]*ل[\u064B-\u065F\u0670]*ه[\u064B-\u065F\u0670]*\s+[\u0627\u0671]ل[\u064B-\u065F\u0670]*ر[\u064B-\u065F\u0670]*ح[\u064B-\u065F\u0670]*م[\u064B-\u065F\u0670]*ن[\u064B-\u065F\u0670]*\s+[\u0627\u0671]ل[\u064B-\u065F\u0670]*ر[\u064B-\u065F\u0670]*ح[\u064B-\u065F\u0670]*ي[\u064B-\u065F\u0670]*م[\u064B-\u065F\u0670]*\s*/u
 
-const activePlayingAyah = computed<QuranAyah | null>(() =>
-  playingAyahIdx.value !== null ? activeAyahs.value[playingAyahIdx.value] || null : null,
-)
+const activeAyahs = computed<QuranAyah[]>(() => {
+  if (quranMode.value === 'page') return pageDetail.value?.ayahs || []
+  const raw = surahDetail.value?.ayahs || []
+  const surahNum = surahDetail.value?.number
+  if (!surahNum || surahNum === 1 || surahNum === 9) return raw
+  return raw.map((a, i) =>
+    i === 0 && a.numberInSurah === 1
+      ? { ...a, arabic: a.arabic.replace(BISMILLAH_PREFIX_RE, '').trimStart() }
+      : a,
+  )
+})
 
 const hasActiveAudio = computed(() => activeAyahs.value.some((a) => Boolean(a.audio || a.translationAudio)))
 const activeReciterLabel = computed(() => RECITERS.find((r) => r.id === selectedReciter.value)?.label || '')
 
-const showBismillahBanner = computed(() => {
-  if (quranMode.value !== 'surah' || !surahDetail.value) return false
-  return surahDetail.value.number !== 1 && surahDetail.value.number !== 9
+function resolveBismillahAudioUrl(): string {
+  if (surahDetail.value?.bismillahAudio) return surahDetail.value.bismillahAudio
+  const reciter = selectedReciter.value
+  if (reciter === 'ar.minshawi') return 'https://cdn.islamic.network/quran/audio/128/ar.minshawi/1.mp3'
+  if (reciter === 'ar.parhizgar') return 'https://cdn.islamic.network/quran/audio/48/ar.parhizgar/1.mp3'
+  return `https://cdn.islamic.network/quran/audio/64/${reciter}/1.mp3`
+}
+
+const playbackQueue = computed<QuranAyah[]>(() => {
+  if (!showBismillahBanner.value) return activeAyahs.value
+  return [
+    {
+      numberInSurah: 0,
+      surahNumber: selectedSurahNum.value,
+      arabic: 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+      translation: 'به نام خداوند بخشنده بخشایشگر',
+      audio: resolveBismillahAudioUrl(),
+      translationAudio:
+        surahDetail.value?.bismillahTranslationAudio ||
+        'https://everyayah.com/data/translations/Makarem_Kabiri_16Kbps/001001.mp3',
+    },
+    ...activeAyahs.value,
+  ]
 })
-
-const quranProgressPercent = computed(() => {
-  if (playingAyahIdx.value === null || activeAyahs.value.length === 0) return 0
-  return Math.min(100, Math.round(((playingAyahIdx.value + 1) / activeAyahs.value.length) * 100))
-})
-
-function formatAudioTime(sec: number): string {
-  if (!Number.isFinite(sec) || sec < 0) return '۰:۰۰'
-  const total = Math.floor(sec)
-  const mins = Math.floor(total / 60)
-  const secs = total % 60
-  return `${toPersianDigits(mins)}:${toPersianDigits(String(secs).padStart(2, '0'))}`
-}
-
-function applyPlaybackRate() {
-  if (sharedAudioRef.value) {
-    sharedAudioRef.value.playbackRate = playbackRate.value
-  }
-}
-
-watch(playbackRate, applyPlaybackRate)
-
-function cycleSpeed() {
-  const idx = SPEED_OPTIONS.indexOf(playbackRate.value)
-  playbackRate.value = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length]
-}
-
-function onAudioTimeUpdate() {
-  if (!sharedAudioRef.value) return
-  audioCurrentTime.value = sharedAudioRef.value.currentTime || 0
-}
-
-function onAudioLoadedMetadata() {
-  if (!sharedAudioRef.value) return
-  audioDuration.value = sharedAudioRef.value.duration || 0
-  applyPlaybackRate()
-}
-
-function seekAudio(ev: Event) {
-  if (!sharedAudioRef.value) return
-  const val = Number((ev.target as HTMLInputElement).value)
-  if (Number.isFinite(val)) {
-    sharedAudioRef.value.currentTime = val
-    audioCurrentTime.value = val
-  }
-}
 
 function bookmarkPosition(ayah?: QuranAyah) {
   const surahTitle =
@@ -296,28 +299,6 @@ async function copyAyah(ayah: QuranAyah, idx: number) {
   }
 }
 
-function stopSharedAudio() {
-  if (sharedAudioRef.value) {
-    sharedAudioRef.value.pause()
-    sharedAudioRef.value.currentTime = 0
-  }
-  activeAudioUrl.value = ''
-  playingAyahIdx.value = null
-  playingStage.value = 'arabic'
-  isAudioPlaying.value = false
-  audioCurrentTime.value = 0
-  audioDuration.value = 0
-}
-
-async function toggleCurrentPlayPause() {
-  if (!sharedAudioRef.value) return
-  if (sharedAudioRef.value.paused) {
-    await sharedAudioRef.value.play().catch(() => {})
-  } else {
-    sharedAudioRef.value.pause()
-  }
-}
-
 function scrollToReaderTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -326,112 +307,72 @@ function resolveStageUrl(ayah: QuranAyah, stage: PlayingStage): string {
   return stage === 'translation' ? ayah.translationAudio || '' : ayah.audio || ''
 }
 
-async function playAyahAtIndex(idx: number, stageOverride?: PlayingStage) {
-  const ayah = activeAyahs.value[idx]
-  if (!ayah) return
-  const targetStage: PlayingStage =
-    stageOverride ?? (audioPlayMode.value === 'translation' ? 'translation' : 'arabic')
-  const url =
-    resolveStageUrl(ayah, targetStage) || resolveStageUrl(ayah, targetStage === 'arabic' ? 'translation' : 'arabic')
-  if (!url) return
+function currentSurahDisplayTitle(): string {
+  return (
+    surahDetail.value?.persianName ||
+    currentSurahMeta.value?.persianName ||
+    surahDetail.value?.name ||
+    `سوره ${toPersianDigits(selectedSurahNum.value)}`
+  )
+}
 
-  playingAyahIdx.value = idx
-  playingStage.value = url === ayah.translationAudio ? 'translation' : 'arabic'
-  activeAudioUrl.value = url
-  audioCurrentTime.value = 0
-  audioDuration.value = 0
-  await nextTick()
-  if (sharedAudioRef.value) {
-    sharedAudioRef.value.load()
-    applyPlaybackRate()
-    await sharedAudioRef.value.play().catch(() => {})
+async function playQueueIndex(queueIdx: number, stageOverride?: PlayingStage) {
+  await audioStore.playQuranAyah(
+    {
+      mode: quranMode.value,
+      surahNumber: selectedSurahNum.value,
+      pageNumber: selectedPageNum.value,
+      surahTitle: quranMode.value === 'page' ? `صفحه ${toPersianDigits(selectedPageNum.value)}` : `سوره ${currentSurahDisplayTitle()}`,
+      reciterLabel: activeReciterLabel.value,
+      ayahs: playbackQueue.value,
+      ayahIndex: queueIdx,
+      playMode: audioPlayMode.value,
+      autoAdvance: true,
+    },
+    stageOverride,
+  )
+  const displayIdx = queueIdx - bismillahOffset.value
+  if (displayIdx >= 0) {
+    document.getElementById(`ayah-row-${displayIdx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
-  const el = document.getElementById(`ayah-row-${idx}`)
-  el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+async function playBismillah() {
+  if (!showBismillahBanner.value) return
+  await playQueueIndex(0)
+}
+
+async function playAyahAtIndex(idx: number, stageOverride?: PlayingStage) {
+  await playQueueIndex(idx + bismillahOffset.value, stageOverride)
 }
 
 async function toggleAyahAudio(idx: number) {
-  const ayah = activeAyahs.value[idx]
-  if (!ayah?.audio) return
-  if (playingAyahIdx.value === idx && playingStage.value === 'arabic' && sharedAudioRef.value) {
-    if (sharedAudioRef.value.paused) {
-      await sharedAudioRef.value.play().catch(() => {})
-    } else {
-      sharedAudioRef.value.pause()
-    }
-    return
-  }
   await playAyahAtIndex(idx, 'arabic')
 }
 
 async function toggleAyahTranslationAudio(idx: number) {
-  const ayah = activeAyahs.value[idx]
-  if (!ayah?.translationAudio) return
-  if (playingAyahIdx.value === idx && playingStage.value === 'translation' && sharedAudioRef.value) {
-    if (sharedAudioRef.value.paused) {
-      await sharedAudioRef.value.play().catch(() => {})
-    } else {
-      sharedAudioRef.value.pause()
-    }
-    return
-  }
   await playAyahAtIndex(idx, 'translation')
 }
 
 async function playAllActiveAyahs() {
-  if (isAudioPlaying.value && activeAudioUrl.value) {
-    stopSharedAudio()
+  if (isAudioPlaying.value) {
+    audioStore.stop()
     return
   }
-  autoAdvance.value = true
   const startStage: PlayingStage = audioPlayMode.value === 'translation' ? 'translation' : 'arabic'
-  const firstIdx = activeAyahs.value.findIndex((a) => Boolean(resolveStageUrl(a, startStage)))
-  if (firstIdx !== -1) {
-    await playAyahAtIndex(firstIdx, startStage)
+  const firstQueueIdx = playbackQueue.value.findIndex((a) => Boolean(resolveStageUrl(a, startStage)))
+  if (firstQueueIdx !== -1) {
+    await playQueueIndex(firstQueueIdx, startStage)
   }
 }
 
-async function stepAyahAudio(delta: -1 | 1) {
-  if (playingAyahIdx.value === null) return
-  const stage: PlayingStage = audioPlayMode.value === 'translation' ? 'translation' : 'arabic'
-  let nextIdx = playingAyahIdx.value + delta
-  while (nextIdx >= 0 && nextIdx < activeAyahs.value.length && !resolveStageUrl(activeAyahs.value[nextIdx], stage)) {
-    nextIdx += delta
+watch(playingAyahIdx, (idx) => {
+  if (idx !== null) {
+    document.getElementById(`ayah-row-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
-  if (nextIdx >= 0 && nextIdx < activeAyahs.value.length) {
-    await playAyahAtIndex(nextIdx, stage)
-  }
-}
-
-async function handleAyahAudioEnded() {
-  isAudioPlaying.value = false
-  if (playingAyahIdx.value === null) return
-  const curAyah = activeAyahs.value[playingAyahIdx.value]
-
-  if (playingStage.value === 'arabic' && audioPlayMode.value === 'both' && curAyah?.translationAudio) {
-    await playAyahAtIndex(playingAyahIdx.value, 'translation')
-    return
-  }
-
-  if (!autoAdvance.value) return
-  const nextStage: PlayingStage = audioPlayMode.value === 'translation' ? 'translation' : 'arabic'
-  for (let i = playingAyahIdx.value + 1; i < activeAyahs.value.length; i++) {
-    if (resolveStageUrl(activeAyahs.value[i], nextStage)) {
-      await playAyahAtIndex(i, nextStage)
-      return
-    }
-  }
-}
-
-async function handleAyahAudioError() {
-  isAudioPlaying.value = false
-  if (autoAdvance.value && playingAyahIdx.value !== null) {
-    await handleAyahAudioEnded()
-  }
-}
+})
 
 async function loadSurah(num: number) {
-  stopSharedAudio()
   loadingQuran.value = true
   quranMode.value = 'surah'
   selectedSurahNum.value = num
@@ -445,7 +386,6 @@ async function loadSurah(num: number) {
 
 async function loadPage(pageNum: number) {
   const safePage = Math.max(1, Math.min(604, Math.floor(pageNum) || 1))
-  stopSharedAudio()
   loadingQuran.value = true
   quranMode.value = 'page'
   selectedPageNum.value = safePage
@@ -467,7 +407,6 @@ function reloadCurrentQuran() {
 
 function switchQuranMode(mode: QuranMode) {
   if (quranMode.value === mode) return
-  stopSharedAudio()
   quranMode.value = mode
   if (mode === 'page' && !pageDetail.value) {
     loadPage(selectedPageNum.value)
@@ -493,18 +432,96 @@ watch(
   { deep: true },
 )
 
+function scrollToAyahByIndex(idx: number) {
+  nextTick(() => {
+    window.requestAnimationFrame(() => {
+      document.getElementById(`ayah-row-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  })
+}
+
+async function restoreFromAudioOrQuery() {
+  const q = audioStore.quran
+  const qMode = String(route.query.mode || '')
+  const qSurah = Number(route.query.surah || 0)
+  const qPage = Number(route.query.page || 0)
+  const qAyah = Number(route.query.ayah || 0)
+
+  // Priority 1: explicit query params or active audioStore quran context
+  if (qMode === 'page' && qPage >= 1 && qPage <= 604) {
+    if (quranMode.value !== 'page' || pageDetail.value?.page !== qPage) {
+      await loadPage(qPage)
+    }
+    if (qAyah > 0) {
+      const idx = activeAyahs.value.findIndex((a) => a.numberInSurah === qAyah)
+      if (idx !== -1) scrollToAyahByIndex(idx)
+    } else if (q && q.mode === 'page' && q.pageNumber === qPage) {
+      scrollToAyahByIndex(q.ayahIndex)
+    }
+    return
+  }
+
+  if (qSurah >= 1 && qSurah <= 114) {
+    if (quranMode.value !== 'surah' || surahDetail.value?.number !== qSurah) {
+      await loadSurah(qSurah)
+    }
+    if (qAyah > 0) {
+      const idx = activeAyahs.value.findIndex((a) => a.numberInSurah === qAyah)
+      if (idx !== -1) scrollToAyahByIndex(idx)
+    } else if (q && q.mode === 'surah' && q.surahNumber === qSurah) {
+      scrollToAyahByIndex(q.ayahIndex)
+    }
+    return
+  }
+
+  // Fallback: restore directly from active audioStore.quran if triggered via player click
+  if (q && audioStore.track?.type === 'quran') {
+    if (q.mode === 'page') {
+      if (quranMode.value !== 'page' || pageDetail.value?.page !== q.pageNumber) {
+        await loadPage(q.pageNumber)
+      }
+    } else {
+      if (quranMode.value !== 'surah' || surahDetail.value?.number !== q.surahNumber) {
+        await loadSurah(q.surahNumber)
+      }
+    }
+    scrollToAyahByIndex(q.ayahIndex)
+  }
+}
+
+watch(
+  () => [route.query.mode, route.query.surah, route.query.page, route.query.ayah],
+  () => {
+    if (route.query.surah || route.query.mode === 'page') {
+      restoreFromAudioOrQuery()
+    }
+  },
+)
+
+watch(
+  () => audioStore.restoreSeq,
+  () => {
+    if (audioStore.track?.type === 'quran') {
+      restoreFromAudioOrQuery()
+    }
+  },
+)
+
 onMounted(async () => {
   loadPrefs()
   const extSurah = props.externalSurahTrigger?.surah
-  const initialSurah = extSurah && extSurah >= 1 && extSurah <= 114 ? extSurah : selectedSurahNum.value
-  await loadSurah(initialSurah)
+  if (extSurah && extSurah >= 1 && extSurah <= 114) {
+    await loadSurah(extSurah)
+    return
+  }
+  if (route.query.surah || (route.query.mode === 'page' && route.query.page)) {
+    await restoreFromAudioOrQuery()
+    return
+  }
+  await loadSurah(selectedSurahNum.value)
 })
 
-onBeforeUnmount(() => {
-  stopSharedAudio()
-})
-
-defineExpose({ stopSharedAudio, loadSurah })
+defineExpose({ loadSurah })
 </script>
 
 <template>
@@ -804,9 +821,20 @@ defineExpose({ stopSharedAudio, loadSurah })
           </button>
         </div>
 
-        <div v-if="showBismillahBanner" class="bismillah-ornament" aria-label="بسم الله الرحمن الرحیم">
-          بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
-        </div>
+        <button
+          v-if="showBismillahBanner"
+          type="button"
+          class="bismillah-ornament"
+          :class="{ 'is-playing-bismillah': isBismillahPlaying }"
+          aria-label="پخش یا توقف بسم الله الرحمن الرحیم"
+          @click="playBismillah"
+        >
+          <span>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</span>
+          <span class="bismillah-play-badge" aria-hidden="true">
+            <Pause v-if="isBismillahPlaying" :size="14" />
+            <Play v-else :size="14" />
+          </span>
+        </button>
       </div>
 
       <!-- Page Header -->
@@ -1025,148 +1053,6 @@ defineExpose({ stopSharedAudio, loadSurah })
         </button>
       </div>
     </div>
-
-    <!-- Hidden Audio Element -->
-    <audio
-      v-if="activeAudioUrl"
-      ref="sharedAudioRef"
-      :src="activeAudioUrl"
-      preload="auto"
-      class="sr-audio"
-      @play="isAudioPlaying = true"
-      @pause="isAudioPlaying = false"
-      @ended="handleAyahAudioEnded"
-      @error="handleAyahAudioError"
-      @timeupdate="onAudioTimeUpdate"
-      @loadedmetadata="onAudioLoadedMetadata"
-    />
-
-    <!-- Floating Bottom Audio Dock (Non-intrusive, Zero Header Collision) -->
-    <Teleport to="body">
-      <div v-if="activeAudioUrl" class="floating-audio-dock" role="region" aria-label="پخش‌کننده تلاوت و ترجمه آیه">
-        <div class="dock-progress-line" :style="{ width: `${quranProgressPercent}%` }" aria-hidden="true" />
-        <div class="dock-inner">
-          <div class="dock-transport">
-            <button
-              type="button"
-              class="player-play-circle"
-              :aria-label="isAudioPlaying ? 'توقف موقت' : 'ادامه پخش'"
-              @click="toggleCurrentPlayPause"
-            >
-              <Pause v-if="isAudioPlaying" :size="17" aria-hidden="true" />
-              <Play v-else :size="17" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class="btn btn-outline btn-sm player-step-btn"
-              aria-label="آیه قبلی"
-              :disabled="playingAyahIdx === null || playingAyahIdx <= 0"
-              @click="stepAyahAudio(-1)"
-            >
-              <ChevronRight :size="15" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              class="btn btn-outline btn-sm player-step-btn"
-              aria-label="آیه بعدی"
-              :disabled="playingAyahIdx === null || playingAyahIdx >= activeAyahs.length - 1"
-              @click="stepAyahAudio(1)"
-            >
-              <ChevronLeft :size="15" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div class="dock-info">
-            <div class="dock-meta">
-              <span class="stage-pill" :class="playingStage === 'translation' ? 'stage-fa' : 'stage-ar'">
-                {{ playingStage === 'translation' ? 'ترجمه گویا' : 'تلاوت عربی' }}
-              </span>
-              <span class="dock-ayah-label">
-                <template v-if="quranMode === 'page' && activePlayingAyah?.surahName">
-                  {{ activePlayingAyah.surahName.replace('سُورَةُ ', 'سوره ') }} · آیه
-                  {{ toPersianDigits(activePlayingAyah.numberInSurah) }}
-                </template>
-                <template v-else>
-                  آیه {{ playingAyahIdx !== null ? toPersianDigits(playingAyahIdx + 1) : '' }} از
-                  {{ toPersianDigits(activeAyahs.length) }}
-                </template>
-              </span>
-              <span v-if="playingStage === 'arabic'" class="dock-reciter muted">· {{ activeReciterLabel }}</span>
-            </div>
-            <div class="dock-scrubber" dir="ltr">
-              <span class="time-label tabular">{{ formatAudioTime(audioCurrentTime) }}</span>
-              <input
-                type="range"
-                class="audio-range"
-                min="0"
-                :max="audioDuration || 1"
-                step="0.1"
-                :value="audioCurrentTime"
-                aria-label="نوار پیشرفت صوت"
-                @input="seekAudio"
-              />
-              <span class="time-label tabular">{{ formatAudioTime(audioDuration) }}</span>
-            </div>
-          </div>
-
-          <div class="dock-controls">
-            <div class="dock-mode-pills" role="group" aria-label="حالت پخش صوت">
-              <button
-                type="button"
-                class="dock-mode-btn"
-                :class="{ active: audioPlayMode === 'arabic' }"
-                @click="audioPlayMode = 'arabic'"
-              >
-                تلاوت
-              </button>
-              <button
-                type="button"
-                class="dock-mode-btn"
-                :class="{ active: audioPlayMode === 'both' }"
-                @click="audioPlayMode = 'both'"
-              >
-                هر دو
-              </button>
-              <button
-                type="button"
-                class="dock-mode-btn"
-                :class="{ active: audioPlayMode === 'translation' }"
-                @click="audioPlayMode = 'translation'"
-              >
-                ترجمه
-              </button>
-            </div>
-            <button
-              type="button"
-              class="btn btn-outline btn-sm dock-chip-btn tabular"
-              title="تغییر سرعت پخش"
-              @click="cycleSpeed"
-            >
-              <Gauge :size="13" aria-hidden="true" />
-              <span dir="ltr">{{ playbackRate }}×</span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm dock-chip-btn"
-              :class="autoAdvance ? 'btn-primary' : 'btn-outline'"
-              :aria-pressed="autoAdvance"
-              @click="autoAdvance = !autoAdvance"
-            >
-              <Repeat :size="13" aria-hidden="true" />
-              <span>پیوسته</span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm dock-close-btn"
-              aria-label="بستن پخش‌کننده"
-              @click="stopSharedAudio"
-            >
-              <X :size="16" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
   </div>
 </template>
 
@@ -1523,6 +1409,11 @@ defineExpose({ stopSharedAudio, loadSurah })
 .bismillah-ornament {
   margin: 18px auto 0;
   max-width: 460px;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   padding: 10px 20px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--accent) 10%, var(--bg-subtle));
@@ -1530,6 +1421,29 @@ defineExpose({ stopSharedAudio, loadSurah })
   font-family: 'Amiri', 'Vazirmatn', serif;
   font-size: 1.55rem;
   color: var(--primary);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.bismillah-ornament:hover,
+.bismillah-ornament.is-playing-bismillah {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.bismillah-play-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .bismillah-play-badge {
+  color: #042f2e;
 }
 
 /* Mushaf Continuous Flow */

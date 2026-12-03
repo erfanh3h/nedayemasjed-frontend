@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BookCheck, BookHeart, BookOpen, Compass, Sparkles } from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
@@ -46,18 +46,10 @@ function resolveTabFromRoute(): HubTab | null {
 
 function selectTab(tab: HubTab) {
   if (activeTab.value === tab) return
-  if (activeTab.value === 'quran') {
-    quranReaderRef.value?.stopSharedAudio()
-  }
   activeTab.value = tab
 
   const nextQuery: Record<string, string> = {}
-  for (const [k, v] of Object.entries(route.query)) {
-    if (typeof v === 'string' && k !== 'page') nextQuery[k] = v
-  }
-  if (tab === 'quran') {
-    delete nextQuery.tab
-  } else {
+  if (tab !== 'quran') {
     nextQuery.tab = tab
   }
   router.replace({ query: nextQuery }).catch(() => {})
@@ -75,15 +67,10 @@ watch(
   () => {
     const resolved = resolveTabFromRoute()
     if (resolved && resolved !== activeTab.value) {
-      if (activeTab.value === 'quran') quranReaderRef.value?.stopSharedAudio()
       activeTab.value = resolved
     }
   },
 )
-
-onDeactivated(() => {
-  quranReaderRef.value?.stopSharedAudio()
-})
 
 onActivated(() => {
   const resolved = resolveTabFromRoute()

@@ -9,13 +9,15 @@ import {
   File as FileIcon,
   FileText,
   Maximize2,
-  Music,
   Paperclip,
+  Pause,
+  Play,
   Send,
   X,
 } from 'lucide-vue-next'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
+import { audioStore } from '../stores/audioStore'
 import type { PostAttachment, PostItem } from '../types'
 import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
 import { useDialogA11y } from '../utils/useDialogA11y'
@@ -25,6 +27,19 @@ const post = ref<PostItem | null>(null)
 const loading = ref(true)
 const lightboxIndex = ref<number | null>(null)
 const lightboxRef = ref<HTMLElement | null>(null)
+
+function toggleNewsAudio(aud: PostAttachment) {
+  const key = aud.id || aud.url
+  audioStore.playTrack({
+    id: `news-${post.value?.id || 'post'}-${key}`,
+    type: 'news',
+    url: resolveMediaUrl(aud.url),
+    title: aud.title || aud.original_filename || 'فایل صوتی خبر',
+    subtitle: post.value?.title || aud.caption || 'خبر و اطلاعیه مسجد',
+    badge: 'صوت خبر',
+    route: route.fullPath,
+  })
+}
 
 const readingMinutes = computed(() => {
   const words = (post.value?.content || '').split(/\s+/).filter(Boolean).length
@@ -176,20 +191,46 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- Audio / Voice Attachments (Telegram/Eitaa-style voice player cards) -->
+      <!-- Audio / Voice Attachments -->
       <div v-if="audioAttachments.length" class="channel-media-stack">
-        <div v-for="aud in audioAttachments" :key="aud.id || aud.url" class="voice-card">
+        <div
+          v-for="aud in audioAttachments"
+          :key="aud.id || aud.url"
+          class="voice-card"
+          :class="{ 'voice-active': audioStore.isTrackActive(`news-${post?.id || 'post'}-${aud.id || aud.url}`) }"
+        >
           <div class="voice-head">
-            <div class="voice-icon"><Music :size="18" /></div>
+            <button
+              type="button"
+              class="voice-play-circle"
+              :aria-label="
+                audioStore.isTrackPlaying(`news-${post?.id || 'post'}-${aud.id || aud.url}`)
+                  ? 'توقف پخش'
+                  : 'پخش فایل صوتی'
+              "
+              @click="toggleNewsAudio(aud)"
+            >
+              <Pause
+                v-if="audioStore.isTrackPlaying(`news-${post?.id || 'post'}-${aud.id || aud.url}`)"
+                :size="17"
+                aria-hidden="true"
+              />
+              <Play v-else :size="17" aria-hidden="true" />
+            </button>
             <div class="voice-meta">
               <strong>{{ aud.title || aud.original_filename || 'فایل صوتی' }}</strong>
-              <span class="muted small tabular">{{ formatSize(aud.size_bytes) }} <template v-if="aud.caption">· {{ aud.caption }}</template></span>
+              <span class="muted small tabular">
+                {{ formatSize(aud.size_bytes) }}
+                <template v-if="aud.caption"> · {{ aud.caption }}</template>
+                <template v-if="audioStore.isTrackActive(`news-${post?.id || 'post'}-${aud.id || aud.url}`) && audioStore.duration">
+                  · {{ audioStore.formatTime(audioStore.currentTime) }} / {{ audioStore.formatTime(audioStore.duration) }}
+                </template>
+              </span>
             </div>
             <a :href="resolveMediaUrl(aud.url)" :download="aud.original_filename || true" class="btn btn-outline btn-sm">
-              <Download :size="14" /> دریافت
+              <Download :size="14" aria-hidden="true" /> دریافت
             </a>
           </div>
-          <audio controls preload="metadata" :src="resolveMediaUrl(aud.url)" class="voice-player" />
         </div>
       </div>
 
@@ -481,6 +522,12 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.voice-card.voice-active {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 38%, transparent);
 }
 
 .voice-head {
@@ -489,15 +536,27 @@ onMounted(async () => {
   gap: 10px;
 }
 
-.voice-icon {
-  width: 38px;
-  height: 38px;
+.voice-play-circle {
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  background: var(--primary-soft);
-  color: var(--primary);
+  border: none;
+  background: var(--primary);
+  color: #ffffff;
   display: grid;
   place-items: center;
+  cursor: pointer;
   flex-shrink: 0;
+  transition: transform 0.14s ease, background-color 0.16s ease;
+}
+
+[data-theme='dark'] .voice-play-circle {
+  color: #042f2e;
+}
+
+.voice-play-circle:hover {
+  background: var(--primary-hover);
+  transform: scale(1.04);
 }
 
 .voice-meta {
