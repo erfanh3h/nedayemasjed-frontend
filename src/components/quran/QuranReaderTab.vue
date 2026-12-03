@@ -299,6 +299,14 @@ async function copyAyah(ayah: QuranAyah, idx: number) {
   }
 }
 
+function getAyahSpanClass(ayah: QuranAyah): string {
+  const arLen = ayah.arabic?.length || 0
+  const faLen = showQuranTranslation.value ? ayah.translation?.length || 0 : 0
+  if (arLen <= 75 && faLen <= 115) return 'ayah-span-sm'
+  if (arLen <= 165 && faLen <= 230) return 'ayah-span-md'
+  return 'ayah-span-full'
+}
+
 function scrollToReaderTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -446,17 +454,20 @@ async function restoreFromAudioOrQuery() {
   const qSurah = Number(route.query.surah || 0)
   const qPage = Number(route.query.page || 0)
   const qAyah = Number(route.query.ayah || 0)
+  const qIdxRaw = route.query.idx !== undefined ? Number(route.query.idx) : NaN
 
   // Priority 1: explicit query params or active audioStore quran context
   if (qMode === 'page' && qPage >= 1 && qPage <= 604) {
     if (quranMode.value !== 'page' || pageDetail.value?.page !== qPage) {
       await loadPage(qPage)
     }
-    if (qAyah > 0) {
+    if (q && q.mode === 'page' && q.pageNumber === qPage) {
+      scrollToAyahByIndex(q.ayahIndex)
+    } else if (Number.isInteger(qIdxRaw) && qIdxRaw >= 0 && qIdxRaw < activeAyahs.value.length) {
+      scrollToAyahByIndex(qIdxRaw)
+    } else if (qAyah > 0) {
       const idx = activeAyahs.value.findIndex((a) => a.numberInSurah === qAyah)
       if (idx !== -1) scrollToAyahByIndex(idx)
-    } else if (q && q.mode === 'page' && q.pageNumber === qPage) {
-      scrollToAyahByIndex(q.ayahIndex)
     }
     return
   }
@@ -465,11 +476,12 @@ async function restoreFromAudioOrQuery() {
     if (quranMode.value !== 'surah' || surahDetail.value?.number !== qSurah) {
       await loadSurah(qSurah)
     }
-    if (qAyah > 0) {
+    if (q && q.mode === 'surah' && q.surahNumber === qSurah) {
+      const displayIdx = q.ayahIndex - bismillahOffset.value
+      if (displayIdx >= 0) scrollToAyahByIndex(displayIdx)
+    } else if (qAyah > 0) {
       const idx = activeAyahs.value.findIndex((a) => a.numberInSurah === qAyah)
       if (idx !== -1) scrollToAyahByIndex(idx)
-    } else if (q && q.mode === 'surah' && q.surahNumber === qSurah) {
-      scrollToAyahByIndex(q.ayahIndex)
     }
     return
   }
@@ -480,17 +492,19 @@ async function restoreFromAudioOrQuery() {
       if (quranMode.value !== 'page' || pageDetail.value?.page !== q.pageNumber) {
         await loadPage(q.pageNumber)
       }
+      scrollToAyahByIndex(q.ayahIndex)
     } else {
       if (quranMode.value !== 'surah' || surahDetail.value?.number !== q.surahNumber) {
         await loadSurah(q.surahNumber)
       }
+      const displayIdx = q.ayahIndex - bismillahOffset.value
+      if (displayIdx >= 0) scrollToAyahByIndex(displayIdx)
     }
-    scrollToAyahByIndex(q.ayahIndex)
   }
 }
 
 watch(
-  () => [route.query.mode, route.query.surah, route.query.page, route.query.ayah],
+  () => [route.query.mode, route.query.surah, route.query.page, route.query.ayah, route.query.idx],
   () => {
     if (route.query.surah || route.query.mode === 'page') {
       restoreFromAudioOrQuery()
@@ -866,47 +880,46 @@ defineExpose({ loadSurah })
         </div>
       </div>
 
-      <!-- Continuous Mushaf Reading Mode -->
-      <div v-if="readingStyle === 'mushaf'" class="mushaf-flow">
-        <p class="mushaf-arabic-block" :style="{ fontSize: `${fontSize}px` }">
-          <template v-for="(ayah, idx) in activeAyahs" :key="`m-${ayah.surahNumber || selectedSurahNum}-${ayah.numberInSurah}-${idx}`">
-            <span
-              v-if="quranMode === 'page' && ayah.surahName && (idx === 0 || ayah.surahNumber !== activeAyahs[idx - 1]?.surahNumber)"
-              class="mushaf-surah-banner"
-            >
-              {{ ayah.surahName }}
-            </span>
-            <span
-              :id="`ayah-row-${idx}`"
-              class="mushaf-ayah-span"
-              :class="{ 'is-playing-span': playingAyahIdx === idx }"
-              role="button"
-              tabindex="0"
-              :title="`پخش یا توقف آیه ${toPersianDigits(ayah.numberInSurah)}`"
-              @click="ayah.audio ? toggleAyahAudio(idx) : undefined"
-              @keydown.enter.prevent="ayah.audio ? toggleAyahAudio(idx) : undefined"
-            >
+      <!-- Continuous Reading Mode (Each Ayah with Translation directly beneath, multi-ayah rows for short verses) -->
+      <div v-if="readingStyle === 'mushaf'" class="mushaf-sahifa-flow">
+        <template
+          v-for="(ayah, idx) in activeAyahs"
+          :key="`m-${ayah.surahNumber || selectedSurahNum}-${ayah.numberInSurah}-${idx}`"
+        >
+          <div
+            v-if="quranMode === 'page' && ayah.surahName && (idx === 0 || ayah.surahNumber !== activeAyahs[idx - 1]?.surahNumber)"
+            class="page-surah-divider"
+          >
+            <span class="page-surah-divider-title">{{ ayah.surahName }}</span>
+          </div>
+
+          <div
+            :id="`ayah-row-${idx}`"
+            class="mushaf-verse-unit"
+            :class="[getAyahSpanClass(ayah), { 'is-playing-row': playingAyahIdx === idx }]"
+            role="button"
+            tabindex="0"
+            :title="`پخش یا توقف آیه ${toPersianDigits(ayah.numberInSurah)}`"
+            @click="ayah.audio ? toggleAyahAudio(idx) : undefined"
+            @keydown.enter.prevent="ayah.audio ? toggleAyahAudio(idx) : undefined"
+          >
+            <p class="mushaf-verse-ar" :style="{ fontSize: `${fontSize}px` }">
               {{ ayah.arabic }}
               <span class="mushaf-medallion">﴿{{ toPersianDigits(ayah.numberInSurah) }}﴾</span>
-            </span>
-          </template>
-        </p>
-
-        <div v-if="showQuranTranslation" class="mushaf-translations">
-          <div class="mushaf-trans-title">ترجمه روان آیات (آیت‌الله مکارم شیرازی)</div>
-          <div
-            v-for="(ayah, idx) in activeAyahs"
-            :key="`mt-${idx}`"
-            class="mushaf-trans-row"
-            :class="{ 'is-playing-fa': playingAyahIdx === idx }"
-          >
-            <span class="mushaf-trans-num tabular">{{ toPersianDigits(ayah.numberInSurah) }}.</span>
-            <span>{{ ayah.translation }}</span>
+            </p>
+            <p
+              v-if="showQuranTranslation && ayah.translation"
+              class="verse-fa-below"
+              :class="{ 'is-playing-fa': playingAyahIdx === idx && playingStage === 'translation' }"
+            >
+              <span class="verse-fa-num tabular">({{ toPersianDigits(ayah.numberInSurah) }})</span>
+              {{ ayah.translation }}
+            </p>
           </div>
-        </div>
+        </template>
       </div>
 
-      <!-- Card-by-Card Verse Mode -->
+      <!-- Card-by-Card Verse Mode (Sahifa-style translation under each Ayah + multi-ayah rows) -->
       <div v-else class="ayah-list">
         <template
           v-for="(ayah, idx) in activeAyahs"
@@ -922,14 +935,14 @@ defineExpose({ loadSurah })
           <div
             :id="`ayah-row-${idx}`"
             class="ayah-row"
-            :class="{ 'is-playing-row': playingAyahIdx === idx }"
+            :class="[getAyahSpanClass(ayah), { 'is-playing-row': playingAyahIdx === idx }]"
           >
             <div class="ayah-top">
               <span class="ayah-medallion">﴿{{ toPersianDigits(ayah.numberInSurah) }}﴾</span>
               <div class="ayah-actions">
                 <button
                   type="button"
-                  class="btn btn-ghost btn-sm ayah-action-btn"
+                  class="btn btn-ghost btn-sm ayah-ico-btn"
                   :class="{ 'is-bookmarked': isAyahBookmarked(ayah) }"
                   :aria-label="`نشانه‌گذاری آیه ${toPersianDigits(ayah.numberInSurah)}`"
                   :title="isAyahBookmarked(ayah) ? 'نشان‌شده' : 'نشانه‌گذاری این آیه'"
@@ -939,13 +952,13 @@ defineExpose({ loadSurah })
                 </button>
                 <button
                   type="button"
-                  class="btn btn-ghost btn-sm ayah-action-btn"
+                  class="btn btn-ghost btn-sm ayah-ico-btn"
                   :aria-label="`کپی متن آیه ${toPersianDigits(ayah.numberInSurah)}`"
+                  :title="copiedAyahIdx === idx ? 'کپی شد' : 'کپی آیه'"
                   @click="copyAyah(ayah, idx)"
                 >
                   <Check v-if="copiedAyahIdx === idx" :size="14" aria-hidden="true" />
                   <Copy v-else :size="14" aria-hidden="true" />
-                  <span class="action-label-text">{{ copiedAyahIdx === idx ? 'کپی شد' : 'کپی' }}</span>
                 </button>
                 <button
                   v-if="ayah.translationAudio"
@@ -957,15 +970,16 @@ defineExpose({ loadSurah })
                       ? `توقف ترجمه گویا آیه ${toPersianDigits(ayah.numberInSurah)}`
                       : `پخش ترجمه گویا آیه ${toPersianDigits(ayah.numberInSurah)}`
                   "
+                  title="ترجمه گویا"
                   @click="toggleAyahTranslationAudio(idx)"
                 >
                   <Pause
                     v-if="playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying"
-                    :size="14"
+                    :size="13"
                     aria-hidden="true"
                   />
-                  <Volume2 v-else :size="14" aria-hidden="true" />
-                  <span>{{ playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying ? 'توقف' : 'ترجمه گویا' }}</span>
+                  <Volume2 v-else :size="13" aria-hidden="true" />
+                  <span class="play-btn-label">{{ playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying ? 'توقف' : 'ترجمه' }}</span>
                 </button>
                 <button
                   v-if="ayah.audio"
@@ -977,14 +991,15 @@ defineExpose({ loadSurah })
                       ? `توقف تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
                       : `پخش تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
                   "
+                  title="پخش تلاوت"
                   @click="toggleAyahAudio(idx)"
                 >
                   <Pause
                     v-if="playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying"
-                    :size="14"
+                    :size="13"
                     aria-hidden="true"
                   />
-                  <Play v-else :size="14" aria-hidden="true" />
+                  <Play v-else :size="13" aria-hidden="true" />
                   <span>{{ playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying ? 'توقف' : 'تلاوت' }}</span>
                 </button>
               </div>
@@ -992,10 +1007,11 @@ defineExpose({ loadSurah })
 
             <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">{{ ayah.arabic }}</p>
             <p
-              v-if="showQuranTranslation"
-              class="ayah-fa"
+              v-if="showQuranTranslation && ayah.translation"
+              class="verse-fa-below"
               :class="{ 'is-playing-fa': playingAyahIdx === idx && playingStage === 'translation' }"
             >
+              <span class="verse-fa-num tabular">({{ toPersianDigits(ayah.numberInSurah) }})</span>
               {{ ayah.translation }}
             </p>
           </div>
@@ -1446,51 +1462,35 @@ defineExpose({ loadSurah })
   color: #042f2e;
 }
 
-/* Mushaf Continuous Flow */
-.mushaf-flow {
+/* Mushaf Flow with Translation directly under each Ayah */
+.mushaf-sahifa-flow {
   display: flex;
-  flex-direction: column;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: stretch;
 }
 
-.mushaf-arabic-block {
-  font-family: 'Amiri', 'Vazirmatn', serif;
-  line-height: 2.55;
-  text-align: justify;
-  color: var(--text-main);
-  margin: 0;
-  padding: 18px 22px;
-  border-radius: 14px;
+.mushaf-verse-unit {
+  padding: 14px 16px;
+  border-radius: 13px;
   background: var(--bg-page);
   border: 1px solid var(--border-color);
-}
-
-.mushaf-surah-banner {
-  display: block;
-  text-align: center;
-  margin: 14px 0;
-  padding: 8px 14px;
-  border-radius: 10px;
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-size: 1.25rem;
-  font-weight: 700;
-}
-
-.mushaf-ayah-span {
   cursor: pointer;
-  border-radius: 6px;
-  padding-inline: 3px;
-  transition: background-color 0.16s ease;
+  display: flex;
+  flex-direction: column;
+  scroll-margin-top: 130px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
-.mushaf-ayah-span:hover {
-  background: var(--primary-soft);
+.mushaf-verse-unit:hover {
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--border-color));
 }
 
-.mushaf-ayah-span.is-playing-span {
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
-  color: var(--primary);
+.mushaf-verse-ar {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  line-height: 2.35;
+  color: var(--text-main);
+  margin: 0;
 }
 
 .mushaf-medallion {
@@ -1500,47 +1500,30 @@ defineExpose({ loadSurah })
   user-select: none;
 }
 
-.mushaf-translations {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 18px 20px;
-  border-radius: 14px;
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-color);
-}
-
-.mushaf-trans-title {
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: var(--primary);
-  margin-bottom: 4px;
-}
-
-.mushaf-trans-row {
-  display: flex;
-  gap: 8px;
-  font-size: 0.93rem;
-  line-height: 1.9;
+.verse-fa-below {
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px dashed var(--border-color);
+  font-size: 0.92rem;
   color: var(--text-muted);
-  padding: 6px 10px;
-  border-radius: 8px;
+  line-height: 1.9;
 }
 
-.mushaf-trans-row.is-playing-fa {
-  background: var(--bg-card);
+.verse-fa-below.is-playing-fa {
   color: var(--text-main);
-  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--accent);
 }
 
-.mushaf-trans-num {
-  font-weight: 800;
-  color: var(--primary);
-  flex-shrink: 0;
+.verse-fa-num {
+  color: var(--accent);
+  font-weight: 700;
+  margin-left: 5px;
 }
 
 /* Card-by-card ayahs */
 .page-surah-divider {
+  flex: 1 1 100%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1560,20 +1543,36 @@ defineExpose({ loadSurah })
 
 .ayah-list {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: stretch;
 }
 
 .ayah-row {
-  padding: 16px 18px 18px;
+  padding: 14px 16px 16px;
   border-radius: 14px;
   border: 1px solid var(--border-color);
   background: var(--bg-page);
   scroll-margin-top: 130px;
+  display: flex;
+  flex-direction: column;
   transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.ayah-row.is-playing-row {
+.ayah-span-sm {
+  flex: 1 1 260px;
+}
+
+.ayah-span-md {
+  flex: 1 1 400px;
+}
+
+.ayah-span-full {
+  flex: 1 1 100%;
+}
+
+.ayah-row.is-playing-row,
+.mushaf-verse-unit.is-playing-row {
   background: color-mix(in srgb, var(--primary) 7%, var(--bg-card));
   border-color: color-mix(in srgb, var(--primary) 40%, transparent);
   border-inline-start: 4px solid var(--primary);
@@ -1584,16 +1583,16 @@ defineExpose({ loadSurah })
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 8px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
 }
 
 .ayah-medallion {
   font-family: 'Amiri', 'Vazirmatn', serif;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 700;
-  padding: 2px 11px;
+  padding: 1px 10px;
   border-radius: 99px;
   background: var(--primary-soft);
   color: var(--primary);
@@ -1602,25 +1601,25 @@ defineExpose({ loadSurah })
 .ayah-actions {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
 }
 
-.ayah-action-btn {
-  min-height: 32px;
-  padding: 4px 10px;
-  font-size: 0.78rem;
+.ayah-ico-btn {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px 7px;
 }
 
-.ayah-action-btn.is-bookmarked {
+.ayah-ico-btn.is-bookmarked {
   color: var(--accent);
   background: var(--accent-soft);
 }
 
 .ayah-play-btn {
-  min-height: 32px;
-  padding: 5px 12px;
-  font-size: 0.8rem;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.77rem;
 }
 
 .ayah-play-btn.is-playing {
@@ -1871,15 +1870,17 @@ defineExpose({ loadSurah })
   .surah-sheet {
     padding: 18px 14px;
   }
-  .mushaf-arabic-block {
-    padding: 14px;
-    line-height: 2.3;
+  .ayah-row,
+  .mushaf-verse-unit {
+    padding: 12px 12px 14px;
   }
-  .ayah-row {
-    padding: 12px 12px 15px;
+  .ayah-span-sm {
+    flex: 1 1 180px;
   }
-  .action-label-text,
-  .dock-reciter {
+  .ayah-span-md {
+    flex: 1 1 100%;
+  }
+  .play-btn-label {
     display: none;
   }
   .mode-switch {
@@ -1887,14 +1888,6 @@ defineExpose({ loadSurah })
   }
   .mode-switch-btn {
     flex: 1 1 0;
-  }
-  .dock-inner {
-    gap: 8px;
-    padding: 9px 12px;
-  }
-  .dock-controls {
-    width: 100%;
-    justify-content: space-between;
   }
 }
 </style>

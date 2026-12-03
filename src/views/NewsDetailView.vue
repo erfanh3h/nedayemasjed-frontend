@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import {
   ArrowRight,
@@ -28,8 +28,14 @@ const loading = ref(true)
 const lightboxIndex = ref<number | null>(null)
 const lightboxRef = ref<HTMLElement | null>(null)
 
+function getVoiceCardDomId(aud: PostAttachment): string {
+  const key = aud.id || aud.url
+  return `voice-card-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+}
+
 function toggleNewsAudio(aud: PostAttachment) {
   const key = aud.id || aud.url
+  const slug = post.value?.slug || String(route.params.slug)
   audioStore.playTrack({
     id: `news-${post.value?.id || 'post'}-${key}`,
     type: 'news',
@@ -37,7 +43,7 @@ function toggleNewsAudio(aud: PostAttachment) {
     title: aud.title || aud.original_filename || 'فایل صوتی خبر',
     subtitle: post.value?.title || aud.caption || 'خبر و اطلاعیه مسجد',
     badge: 'صوت خبر',
-    route: route.fullPath,
+    route: `/news/${encodeURIComponent(slug)}?aud=${encodeURIComponent(key)}`,
   })
 }
 
@@ -102,13 +108,52 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-onMounted(async () => {
+async function scrollToActiveAudioAttachment() {
+  const qAud = String(route.query.aud || '')
+  let targetAud: PostAttachment | undefined
+  if (qAud) {
+    targetAud = audioAttachments.value.find((a) => (a.id || a.url) === qAud)
+  } else if (audioStore.track?.type === 'news' && post.value) {
+    targetAud = audioAttachments.value.find(
+      (a) => audioStore.track?.id === `news-${post.value?.id || 'post'}-${a.id || a.url}`,
+    )
+  }
+  if (!targetAud) return
+  await nextTick()
+  window.requestAnimationFrame(() => {
+    document.getElementById(getVoiceCardDomId(targetAud!))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  })
+}
+
+async function loadPost() {
+  loading.value = true
   try {
     post.value = await PublicApi.getPost(String(route.params.slug))
   } finally {
     loading.value = false
   }
-})
+  if (route.query.aud) {
+    await scrollToActiveAudioAttachment()
+  }
+}
+
+watch(
+  () => route.params.slug,
+  () => {
+    loadPost()
+  },
+)
+
+watch(
+  () => [route.query.aud, audioStore.restoreSeq],
+  () => {
+    if (route.query.aud || audioStore.track?.type === 'news') {
+      scrollToActiveAudioAttachment()
+    }
+  },
+)
+
+onMounted(loadPost)
 </script>
 
 <template>
@@ -195,6 +240,7 @@ onMounted(async () => {
       <div v-if="audioAttachments.length" class="channel-media-stack">
         <div
           v-for="aud in audioAttachments"
+          :id="getVoiceCardDomId(aud)"
           :key="aud.id || aud.url"
           class="voice-card"
           :class="{ 'voice-active': audioStore.isTrackActive(`news-${post?.id || 'post'}-${aud.id || aud.url}`) }"

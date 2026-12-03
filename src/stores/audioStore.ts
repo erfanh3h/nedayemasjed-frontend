@@ -201,8 +201,8 @@ export const audioStore = reactive({
 
     const quranRoute =
       ctx.mode === 'page'
-        ? `/quran?tab=quran&mode=page&page=${ctx.pageNumber}&ayah=${ayah.numberInSurah}`
-        : `/quran?tab=quran&mode=surah&surah=${ctx.surahNumber}&ayah=${ayah.numberInSurah}`
+        ? `/quran?tab=quran&mode=page&page=${ctx.pageNumber}&ayah=${ayah.numberInSurah}&idx=${ctx.ayahIndex}`
+        : `/quran?tab=quran&mode=surah&surah=${ctx.surahNumber}&ayah=${ayah.numberInSurah}&idx=${ctx.ayahIndex}`
 
     const ayahTitlePart =
       ayah.numberInSurah === 0

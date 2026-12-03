@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   Download,
   FileText,
@@ -23,6 +24,7 @@ import { useDialogA11y } from '../utils/useDialogA11y'
 
 defineOptions({ name: 'MediaGalleryView' })
 
+const route = useRoute()
 const items = ref<MediaItem[]>([])
 const currentPage = ref(1)
 const PAGE_SIZE = 9
@@ -38,7 +40,7 @@ function toggleMediaAudio(m: MediaItem) {
     title: m.title,
     subtitle: mediaCategoryLabel(m.category),
     badge: 'آرشیو صوت',
-    route: '/media',
+    route: `/media?mediaId=${encodeURIComponent(m.id)}`,
   })
 }
 
@@ -104,8 +106,50 @@ function resetAllFilters() {
   search.value = ''
 }
 
+async function restoreMediaFromRouteOrPlayer() {
+  const qMediaId = String(route.query.mediaId || '')
+  const targetId =
+    qMediaId ||
+    (audioStore.track?.type === 'media' ? audioStore.track.id.replace(/^media-/, '') : '')
+  if (!targetId) return
+
+  let idx = filteredItems.value.findIndex((m) => m.id === targetId)
+  if (idx === -1 && hasActiveFilters.value) {
+    mediaType.value = ''
+    categoryFilter.value = ''
+    search.value = ''
+    await loadMedia()
+    idx = filteredItems.value.findIndex((m) => m.id === targetId)
+  }
+  if (idx !== -1) {
+    currentPage.value = Math.floor(idx / PAGE_SIZE) + 1
+    await nextTick()
+    window.requestAnimationFrame(() => {
+      document.getElementById(`media-card-${targetId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+  }
+}
+
 watch([mediaType, categoryFilter], loadMedia)
-onMounted(loadMedia)
+watch(
+  () => route.query.mediaId,
+  () => {
+    if (route.query.mediaId) restoreMediaFromRouteOrPlayer()
+  },
+)
+watch(
+  () => audioStore.restoreSeq,
+  () => {
+    if (audioStore.track?.type === 'media') restoreMediaFromRouteOrPlayer()
+  },
+)
+onActivated(() => {
+  if (route.query.mediaId) restoreMediaFromRouteOrPlayer()
+})
+onMounted(async () => {
+  await loadMedia()
+  if (route.query.mediaId) await restoreMediaFromRouteOrPlayer()
+})
 </script>
 
 <template>
@@ -194,7 +238,12 @@ onMounted(loadMedia)
     <div v-else-if="filteredItems.length === 0" class="card empty-state">رسانه‌ای در این بخش یافت نشد.</div>
 
     <div v-else class="grid grid-3">
-      <div v-for="m in paginatedItems" :key="m.id" class="card card-interactive media-card">
+      <div
+        v-for="m in paginatedItems"
+        :id="`media-card-${m.id}`"
+        :key="m.id"
+        class="card card-interactive media-card"
+      >
         <button
           v-if="m.media_type === 'image'"
           type="button"
@@ -212,28 +261,41 @@ onMounted(loadMedia)
           :class="{ 'audio-active': audioStore.isTrackActive(`media-${m.id}`) }"
         >
           <Music :size="28" color="var(--primary)" aria-hidden="true" />
-          <button
-            type="button"
-            class="btn btn-sm"
-            :class="audioStore.isTrackPlaying(`media-${m.id}`) ? 'btn-primary' : 'btn-outline'"
-            @click="toggleMediaAudio(m)"
-          >
-            <Pause v-if="audioStore.isTrackPlaying(`media-${m.id}`)" :size="15" aria-hidden="true" />
-            <Play v-else :size="15" aria-hidden="true" />
-            <span>
-              {{
-                audioStore.isTrackPlaying(`media-${m.id}`)
-                  ? 'در حال پخش · توقف'
-                  : audioStore.isTrackActive(`media-${m.id}`)
-                    ? 'ادامه پخش'
-                    : 'پخش فایل صوتی'
-              }}
-            </span>
-          </button>
+          <div class="audio-actions-row">
+            <button
+              type="button"
+              class="btn btn-sm"
+              :class="audioStore.isTrackPlaying(`media-${m.id}`) ? 'btn-primary' : 'btn-outline'"
+              @click="toggleMediaAudio(m)"
+            >
+              <Pause v-if="audioStore.isTrackPlaying(`media-${m.id}`)" :size="15" aria-hidden="true" />
+              <Play v-else :size="15" aria-hidden="true" />
+              <span>
+                {{
+                  audioStore.isTrackPlaying(`media-${m.id}`)
+                    ? 'در حال پخش · توقف'
+                    : audioStore.isTrackActive(`media-${m.id}`)
+                      ? 'ادامه پخش'
+                      : 'پخش فایل صوتی'
+                }}
+              </span>
+            </button>
+            <a
+              :href="resolveMediaUrl(m.url)"
+              :download="m.title || true"
+              target="_blank"
+              rel="noopener"
+              class="btn btn-outline btn-sm"
+              :aria-label="`دانلود ${m.title}`"
+            >
+              <Download :size="14" aria-hidden="true" />
+              <span>دانلود</span>
+            </a>
+          </div>
         </div>
         <div v-else class="doc-wrap">
           <FileText :size="28" color="var(--primary)" />
-          <a :href="resolveMediaUrl(m.url)" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+          <a :href="resolveMediaUrl(m.url)" :download="m.title || true" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
             <Download :size="15" /> دریافت فایل
           </a>
         </div>
@@ -250,6 +312,19 @@ onMounted(loadMedia)
         </div>
         <h3 style="margin: 0; font-size: 1.02rem">{{ m.title }}</h3>
         <p v-if="m.description" class="muted">{{ m.description }}</p>
+
+        <div v-if="m.media_type === 'image' || m.media_type === 'video'" class="media-card-foot">
+          <a
+            :href="resolveMediaUrl(m.url)"
+            :download="m.title || true"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-outline btn-sm"
+          >
+            <Download :size="14" aria-hidden="true" />
+            <span>دانلود فایل</span>
+          </a>
+        </div>
       </div>
     </div>
 
@@ -496,6 +571,21 @@ onMounted(loadMedia)
 .audio-wrap.audio-active {
   background: var(--primary-soft);
   border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.audio-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.media-card-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .meta-top {
