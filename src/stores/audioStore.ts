@@ -173,7 +173,7 @@ export const audioStore = reactive({
 
     const actualStage: QuranStage = url === ayah.translationAudio ? 'translation' : 'arabic'
 
-    // If tapping the exact same ayah & stage while active, toggle play/pause
+    // If tapping the exact same ayah while active (matching stage if explicitly overridden), toggle play/pause
     const sameAyah =
       this.track?.type === 'quran' &&
       this.quran &&
@@ -181,8 +181,7 @@ export const audioStore = reactive({
       this.quran.pageNumber === ctx.pageNumber &&
       this.quran.mode === ctx.mode &&
       this.quran.ayahIndex === ctx.ayahIndex &&
-      this.quran.stage === actualStage &&
-      this.track.url === url
+      (!stageOverride || (this.quran.stage === actualStage && this.track.url === url))
 
     if (sameAyah && audioEl) {
       await this.togglePlayPause()
@@ -225,9 +224,13 @@ export const audioStore = reactive({
     await this._loadAndPlayUrl(url)
   },
 
-  setQuranPlayMode(mode: QuranAudioMode) {
-    if (this.quran) {
-      this.quran.playMode = mode
+  async setQuranPlayMode(mode: QuranAudioMode) {
+    if (!this.quran) return
+    this.quran.playMode = mode
+    if (mode === 'translation' && this.quran.stage !== 'translation') {
+      await this.playQuranAyah({ ...this.quran, playMode: mode }, 'translation')
+    } else if (mode === 'arabic' && this.quran.stage !== 'arabic') {
+      await this.playQuranAyah({ ...this.quran, playMode: mode }, 'arabic')
     }
   },
 

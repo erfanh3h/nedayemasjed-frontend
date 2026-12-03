@@ -3,10 +3,8 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   Bookmark,
-  Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Eye,
   EyeOff,
   LayoutList,
@@ -15,7 +13,6 @@ import {
   RotateCcw,
   ScrollText,
   Search,
-  Volume2,
   X,
 } from 'lucide-vue-next'
 import { QURAN_JUZ_LIST } from '../../data/khatmQuran'
@@ -85,7 +82,6 @@ const surahPickerOpen = ref(false)
 const surahDetail = ref<QuranSurahDetail | null>(null)
 const pageDetail = ref<QuranPageDetail | null>(null)
 const loadingQuran = ref(true)
-const copiedAyahIdx = ref<number | null>(null)
 const savedBookmark = ref<QuranBookmark | null>(null)
 
 // Derive active Quran audio state from global audioStore
@@ -161,10 +157,18 @@ function savePrefs() {
 
 watch([fontSize, showQuranTranslation, readingStyle, selectedReciter, audioPlayMode], savePrefs)
 watch(audioPlayMode, (mode) => {
-  if (audioStore.quran) {
+  if (audioStore.quran && audioStore.quran.playMode !== mode) {
     audioStore.setQuranPlayMode(mode)
   }
 })
+watch(
+  () => audioStore.quran?.playMode,
+  (mode) => {
+    if (mode && mode !== audioPlayMode.value) {
+      audioPlayMode.value = mode
+    }
+  },
+)
 
 const filteredSurahs = computed(() => {
   const q = surahSearch.value.trim().toLowerCase()
@@ -254,12 +258,6 @@ function bookmarkPosition(ayah?: QuranAyah) {
   )
 }
 
-function isAyahBookmarked(ayah: QuranAyah): boolean {
-  if (!savedBookmark.value || !savedBookmark.value.ayahInSurah) return false
-  const surahNum = ayah.surahNumber || selectedSurahNum.value
-  return savedBookmark.value.surah === surahNum && savedBookmark.value.ayahInSurah === ayah.numberInSurah
-}
-
 async function resumeBookmark() {
   if (!savedBookmark.value) return
   const bm = savedBookmark.value
@@ -278,24 +276,6 @@ async function resumeBookmark() {
     if (idx !== -1) {
       document.getElementById(`ayah-row-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
-  }
-}
-
-async function copyAyah(ayah: QuranAyah, idx: number) {
-  const surahName =
-    ayah.surahName?.replace('سُورَةُ ', '') || surahDetail.value?.persianName || surahDetail.value?.name || ''
-  const parts = [ayah.arabic]
-  if (ayah.translation) parts.push(ayah.translation)
-  parts.push(`— سوره ${surahName}، آیه ${toPersianDigits(ayah.numberInSurah)}`)
-  try {
-    await navigator.clipboard.writeText(parts.join('\n'))
-    copiedAyahIdx.value = idx
-    appStore.toast('متن آیه کپی شد.', 'success')
-    setTimeout(() => {
-      if (copiedAyahIdx.value === idx) copiedAyahIdx.value = null
-    }, 1800)
-  } catch {
-    appStore.toast('امکان کپی خودکار وجود ندارد.', 'error')
   }
 }
 
@@ -355,11 +335,7 @@ async function playAyahAtIndex(idx: number, stageOverride?: PlayingStage) {
 }
 
 async function toggleAyahAudio(idx: number) {
-  await playAyahAtIndex(idx, 'arabic')
-}
-
-async function toggleAyahTranslationAudio(idx: number) {
-  await playAyahAtIndex(idx, 'translation')
+  await playAyahAtIndex(idx)
 }
 
 async function playAllActiveAyahs() {
@@ -936,76 +912,16 @@ defineExpose({ loadSurah })
             :id="`ayah-row-${idx}`"
             class="ayah-row"
             :class="[getAyahSpanClass(ayah), { 'is-playing-row': playingAyahIdx === idx }]"
+            role="button"
+            tabindex="0"
+            :title="`پخش یا توقف آیه ${toPersianDigits(ayah.numberInSurah)}`"
+            @click="toggleAyahAudio(idx)"
+            @keydown.enter.prevent="toggleAyahAudio(idx)"
           >
-            <div class="ayah-top">
-              <span class="ayah-medallion">﴿{{ toPersianDigits(ayah.numberInSurah) }}﴾</span>
-              <div class="ayah-actions">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm ayah-ico-btn"
-                  :class="{ 'is-bookmarked': isAyahBookmarked(ayah) }"
-                  :aria-label="`نشانه‌گذاری آیه ${toPersianDigits(ayah.numberInSurah)}`"
-                  :title="isAyahBookmarked(ayah) ? 'نشان‌شده' : 'نشانه‌گذاری این آیه'"
-                  @click="bookmarkPosition(ayah)"
-                >
-                  <Bookmark :size="14" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm ayah-ico-btn"
-                  :aria-label="`کپی متن آیه ${toPersianDigits(ayah.numberInSurah)}`"
-                  :title="copiedAyahIdx === idx ? 'کپی شد' : 'کپی آیه'"
-                  @click="copyAyah(ayah, idx)"
-                >
-                  <Check v-if="copiedAyahIdx === idx" :size="14" aria-hidden="true" />
-                  <Copy v-else :size="14" aria-hidden="true" />
-                </button>
-                <button
-                  v-if="ayah.translationAudio"
-                  type="button"
-                  class="btn btn-outline btn-sm ayah-play-btn ayah-trans-btn"
-                  :class="{ 'is-playing-trans': playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying }"
-                  :aria-label="
-                    playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying
-                      ? `توقف ترجمه گویا آیه ${toPersianDigits(ayah.numberInSurah)}`
-                      : `پخش ترجمه گویا آیه ${toPersianDigits(ayah.numberInSurah)}`
-                  "
-                  title="ترجمه گویا"
-                  @click="toggleAyahTranslationAudio(idx)"
-                >
-                  <Pause
-                    v-if="playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying"
-                    :size="13"
-                    aria-hidden="true"
-                  />
-                  <Volume2 v-else :size="13" aria-hidden="true" />
-                  <span class="play-btn-label">{{ playingAyahIdx === idx && playingStage === 'translation' && isAudioPlaying ? 'توقف' : 'ترجمه' }}</span>
-                </button>
-                <button
-                  v-if="ayah.audio"
-                  type="button"
-                  class="btn btn-outline btn-sm ayah-play-btn"
-                  :class="{ 'is-playing': playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying }"
-                  :aria-label="
-                    playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying
-                      ? `توقف تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
-                      : `پخش تلاوت آیه ${toPersianDigits(ayah.numberInSurah)}`
-                  "
-                  title="پخش تلاوت"
-                  @click="toggleAyahAudio(idx)"
-                >
-                  <Pause
-                    v-if="playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying"
-                    :size="13"
-                    aria-hidden="true"
-                  />
-                  <Play v-else :size="13" aria-hidden="true" />
-                  <span>{{ playingAyahIdx === idx && playingStage === 'arabic' && isAudioPlaying ? 'توقف' : 'تلاوت' }}</span>
-                </button>
-              </div>
-            </div>
-
-            <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">{{ ayah.arabic }}</p>
+            <p class="ayah-ar" :style="{ fontSize: `${fontSize}px` }">
+              {{ ayah.arabic }}
+              <span class="ayah-inline-num">﴿{{ toPersianDigits(ayah.numberInSurah) }}﴾</span>
+            </p>
             <p
               v-if="showQuranTranslation && ayah.translation"
               class="verse-fa-below"
@@ -1556,7 +1472,19 @@ defineExpose({ loadSurah })
   scroll-margin-top: 130px;
   display: flex;
   flex-direction: column;
+  cursor: pointer;
   transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ayah-row:hover {
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--border-color));
+}
+
+.ayah-inline-num {
+  color: var(--accent);
+  font-size: 0.85em;
+  margin-inline: 4px;
+  user-select: none;
 }
 
 .ayah-span-sm {
