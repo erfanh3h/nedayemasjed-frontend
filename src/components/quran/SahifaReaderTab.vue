@@ -1,0 +1,894 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import {
+  BookHeart,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  Heart,
+  List,
+  Search,
+  X,
+} from 'lucide-vue-next'
+import type { SahifaDua, SahifaVerse } from '../../data/sahifaSajjadiya'
+import { PublicApi } from '../../services/api'
+import { appStore } from '../../stores/appStore'
+import type { DevotionalTextItem } from '../../types'
+import { toPersianDigits } from '../../utils/jalali'
+import { useDialogA11y } from '../../utils/useDialogA11y'
+
+const SAHIFA_PREFS_KEY = 'nedayemasjed_sahifa_prefs_v1'
+const SAHIFA_FAVS_KEY = 'nedayemasjed_sahifa_favs_v1'
+
+const sahifaDuas = ref<SahifaDua[]>([])
+const sahifaCategories = ref<string[]>(['همه دعاها'])
+const loadingSahifa = ref(false)
+const sahifaCategory = ref<string>('همه دعاها')
+const onlyFavorites = ref(false)
+const sahifaSearch = ref('')
+const selectedDuaNumber = ref(1)
+const sahifaFontSize = ref(23)
+const showSahifaTranslation = ref(true)
+const favoriteDuas = ref<number[]>([])
+const extraSahifaItems = ref<DevotionalTextItem[]>([])
+const copiedKey = ref<string>('')
+const mobileDrawerOpen = ref(false)
+const mobileDrawerRef = ref<HTMLElement | null>(null)
+
+useDialogA11y(mobileDrawerOpen, mobileDrawerRef, () => {
+  mobileDrawerOpen.value = false
+})
+
+function loadLocalPrefs() {
+  try {
+    const raw = localStorage.getItem(SAHIFA_PREFS_KEY)
+    if (raw) {
+      const p = JSON.parse(raw)
+      if (typeof p.fontSize === 'number') sahifaFontSize.value = Math.min(34, Math.max(18, p.fontSize))
+      if (typeof p.showTranslation === 'boolean') showSahifaTranslation.value = p.showTranslation
+      if (typeof p.lastDua === 'number' && p.lastDua >= 1 && p.lastDua <= 54) selectedDuaNumber.value = p.lastDua
+    }
+    const favRaw = localStorage.getItem(SAHIFA_FAVS_KEY)
+    if (favRaw) {
+      const arr = JSON.parse(favRaw)
+      if (Array.isArray(arr)) favoriteDuas.value = arr.filter((n) => typeof n === 'number')
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function saveLocalPrefs() {
+  try {
+    localStorage.setItem(
+      SAHIFA_PREFS_KEY,
+      JSON.stringify({
+        fontSize: sahifaFontSize.value,
+        showTranslation: showSahifaTranslation.value,
+        lastDua: selectedDuaNumber.value,
+      }),
+    )
+  } catch {
+    // ignore
+  }
+}
+
+watch([sahifaFontSize, showSahifaTranslation, selectedDuaNumber], saveLocalPrefs)
+
+function toggleFavorite(num: number) {
+  if (favoriteDuas.value.includes(num)) {
+    favoriteDuas.value = favoriteDuas.value.filter((n) => n !== num)
+  } else {
+    favoriteDuas.value = [...favoriteDuas.value, num]
+  }
+  try {
+    localStorage.setItem(SAHIFA_FAVS_KEY, JSON.stringify(favoriteDuas.value))
+  } catch {
+    // ignore
+  }
+}
+
+async function ensureSahifaLoaded() {
+  if (sahifaDuas.value.length || loadingSahifa.value) return
+  loadingSahifa.value = true
+  try {
+    const mod = await import('../../data/sahifaSajjadiya')
+    sahifaDuas.value = mod.SAHIFA_DUAS
+    sahifaCategories.value = [...mod.SAHIFA_CATEGORIES]
+  } finally {
+    loadingSahifa.value = false
+  }
+}
+
+async function loadExtraSahifa() {
+  try {
+    const res = await PublicApi.getDevotional('sahifa')
+    extraSahifaItems.value = res.items || []
+  } catch {
+    extraSahifaItems.value = []
+  }
+}
+
+const filteredSahifaDuas = computed(() => {
+  const q = sahifaSearch.value.trim().toLowerCase()
+  return sahifaDuas.value.filter((dua) => {
+    if (onlyFavorites.value && !favoriteDuas.value.includes(dua.number)) return false
+    const matchCat = sahifaCategory.value === 'همه دعاها' || dua.category === sahifaCategory.value
+    if (!matchCat) return false
+    if (!q) return true
+    return (
+      dua.titleFa.toLowerCase().includes(q) ||
+      dua.titleAr.toLowerCase().includes(q) ||
+      dua.summary.toLowerCase().includes(q) ||
+      String(dua.number) === q ||
+      toPersianDigits(dua.number) === q ||
+      dua.verses.some((v) => v.arabic.includes(q) || v.persian.toLowerCase().includes(q))
+    )
+  })
+})
+
+const selectedDua = computed<SahifaDua | undefined>(() => {
+  return (
+    filteredSahifaDuas.value.find((d) => d.number === selectedDuaNumber.value) ||
+    sahifaDuas.value.find((d) => d.number === selectedDuaNumber.value) ||
+    sahifaDuas.value[0]
+  )
+})
+
+const currentDuaIndex = computed(() =>
+  selectedDua.value ? filteredSahifaDuas.value.findIndex((d) => d.number === selectedDua.value!.number) : -1,
+)
+
+watch(filteredSahifaDuas, (list) => {
+  if (list.length && !list.some((d) => d.number === selectedDuaNumber.value)) {
+    selectedDuaNumber.value = list[0].number
+  }
+})
+
+function selectDua(num: number) {
+  selectedDuaNumber.value = num
+  mobileDrawerOpen.value = false
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function prevSahifaDua() {
+  if (currentDuaIndex.value > 0) {
+    selectDua(filteredSahifaDuas.value[currentDuaIndex.value - 1].number)
+  }
+}
+
+function nextSahifaDua() {
+  if (currentDuaIndex.value >= 0 && currentDuaIndex.value < filteredSahifaDuas.value.length - 1) {
+    selectDua(filteredSahifaDuas.value[currentDuaIndex.value + 1].number)
+  }
+}
+
+async function copyVerse(verse: SahifaVerse, dua: SahifaDua) {
+  const text = `${verse.arabic}\n${verse.persian}\n— صحیفه سجادیه، ${dua.titleFa} (فراز ${toPersianDigits(verse.id)})`
+  try {
+    await navigator.clipboard.writeText(text)
+    copiedKey.value = `v-${verse.id}`
+    appStore.toast('فراز دعا کپی شد.', 'success')
+    setTimeout(() => {
+      if (copiedKey.value === `v-${verse.id}`) copiedKey.value = ''
+    }, 1800)
+  } catch {
+    appStore.toast('امکان کپی خودکار وجود ندارد.', 'error')
+  }
+}
+
+async function copyFullDua(dua: SahifaDua) {
+  const lines = [
+    dua.titleFa,
+    dua.titleAr,
+    'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+    '',
+    ...dua.verses.flatMap((v) => [`${v.arabic}`, showSahifaTranslation.value ? v.persian : '', ''].filter(Boolean)),
+  ]
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'))
+    copiedKey.value = 'full'
+    appStore.toast('متن کامل دعا کپی شد.', 'success')
+    setTimeout(() => {
+      if (copiedKey.value === 'full') copiedKey.value = ''
+    }, 1800)
+  } catch {
+    appStore.toast('امکان کپی خودکار وجود ندارد.', 'error')
+  }
+}
+
+onMounted(() => {
+  loadLocalPrefs()
+  ensureSahifaLoaded()
+  loadExtraSahifa()
+})
+</script>
+
+<template>
+  <div class="sahifa-wrap">
+    <!-- Controls & Filter Header -->
+    <div class="card sahifa-controls">
+      <div class="sahifa-cat-row">
+        <div class="filter-pills">
+          <button
+            v-for="cat in sahifaCategories"
+            :key="cat"
+            type="button"
+            class="pill-btn"
+            :class="{ active: !onlyFavorites && sahifaCategory === cat }"
+            @click="onlyFavorites = false; sahifaCategory = cat"
+          >
+            {{ cat }}
+          </button>
+          <button
+            type="button"
+            class="pill-btn fav-filter-pill"
+            :class="{ active: onlyFavorites }"
+            @click="onlyFavorites = !onlyFavorites"
+          >
+            <Heart :size="13" aria-hidden="true" />
+            <span>نشان‌شده‌ها ({{ toPersianDigits(favoriteDuas.length) }})</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="controls-bar-inner">
+        <div class="control-item mobile-index-row">
+          <label for="sahifa-dua-select">انتخاب دعا ({{ toPersianDigits(filteredSahifaDuas.length) }} از ۵۴)</label>
+          <div class="dua-select-wrap">
+            <select
+              id="sahifa-dua-select"
+              class="select"
+              :value="selectedDua?.number"
+              @change="selectDua(Number(($event.target as HTMLSelectElement).value))"
+            >
+              <option v-for="dua in filteredSahifaDuas" :key="dua.number" :value="dua.number">
+                دعای {{ toPersianDigits(dua.number) }} — {{ dua.titleFa }}
+              </option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm mobile-drawer-trigger"
+              @click="mobileDrawerOpen = true"
+            >
+              <List :size="15" aria-hidden="true" />
+              <span>فهرست</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="control-item">
+          <label for="sahifa-search-input">جستجو در عنوان و متن دعاها</label>
+          <div class="search-inline">
+            <Search :size="16" class="search-ico" aria-hidden="true" />
+            <input
+              id="sahifa-search-input"
+              v-model="sahifaSearch"
+              class="input search-inp"
+              placeholder="مثلاً: مکارم اخلاق، توبه، والدین..."
+            />
+          </div>
+        </div>
+
+        <div class="control-item">
+          <label>تنظیمات خوانش</label>
+          <div class="zoom-row">
+            <button
+              type="button"
+              class="btn btn-outline btn-sm tool-icon-btn"
+              aria-label="کاهش اندازه خط دعا"
+              @click="sahifaFontSize = Math.max(18, sahifaFontSize - 2)"
+            >
+              A-
+            </button>
+            <span class="tabular font-size-label">{{ toPersianDigits(sahifaFontSize) }}</span>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm tool-icon-btn"
+              aria-label="افزایش اندازه خط دعا"
+              @click="sahifaFontSize = Math.min(34, sahifaFontSize + 2)"
+            >
+              A+
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              :aria-pressed="showSahifaTranslation"
+              @click="showSahifaTranslation = !showSahifaTranslation"
+            >
+              <Eye v-if="showSahifaTranslation" :size="14" aria-hidden="true" />
+              <EyeOff v-else :size="14" aria-hidden="true" />
+              <span>{{ showSahifaTranslation ? 'ترجمه روشن' : 'بدون ترجمه' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div v-if="loadingSahifa" class="card">
+      <div class="skeleton" style="height: 80px; margin-bottom: 14px" />
+      <div class="skeleton" style="height: 120px; margin-bottom: 12px" />
+      <div class="skeleton" style="height: 120px" />
+    </div>
+
+    <div v-else-if="filteredSahifaDuas.length === 0 || !selectedDua" class="card empty-state">
+      <BookHeart :size="30" style="color: var(--primary); margin-bottom: 8px" aria-hidden="true" />
+      <p style="margin: 0 0 12px">دعایی با این جستجو یا فیلتر یافت نشد.</p>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        @click="onlyFavorites = false; sahifaCategory = 'همه دعاها'; sahifaSearch = ''"
+      >
+        نمایش همه ۵۴ دعا
+      </button>
+    </div>
+
+    <!-- Desktop 2-Col Reader + Mobile Focused Sheet -->
+    <div v-else class="sahifa-layout">
+      <!-- Desktop 54-Dua Index Sidebar -->
+      <aside class="card sahifa-index" aria-label="فهرست ۵۴ دعای صحیفه سجادیه">
+        <div class="index-head">
+          <strong>فهرست ۵۴ دعا</strong>
+          <span class="muted small tabular">{{ toPersianDigits(filteredSahifaDuas.length) }} مورد</span>
+        </div>
+        <div class="index-list">
+          <button
+            v-for="dua in filteredSahifaDuas"
+            :key="dua.number"
+            type="button"
+            class="index-item"
+            :class="{ active: dua.number === selectedDua.number }"
+            @click="selectDua(dua.number)"
+          >
+            <span class="index-num tabular">{{ toPersianDigits(dua.number) }}</span>
+            <span class="index-text">
+              <strong>{{ dua.titleFa }}</strong>
+              <small>{{ dua.category }}</small>
+            </span>
+            <Heart
+              v-if="favoriteDuas.includes(dua.number)"
+              :size="13"
+              class="index-fav-dot"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </aside>
+
+      <!-- Calligraphic Dua Sheet -->
+      <article class="card surah-sheet sahifa-sheet">
+        <div class="surah-head">
+          <div class="dua-badges">
+            <span class="badge">دعای {{ toPersianDigits(selectedDua.number) }} از ۵۴</span>
+            <span class="badge badge-accent">{{ selectedDua.category }}</span>
+            <span class="badge badge-neutral">{{ toPersianDigits(selectedDua.verses.length) }} فراز</span>
+          </div>
+          <h2 class="surah-arabic">{{ selectedDua.titleAr }}</h2>
+          <h3 class="dua-title-fa">{{ selectedDua.titleFa }}</h3>
+          <p class="muted">{{ selectedDua.summary }}</p>
+
+          <div class="dua-head-actions">
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              :class="{ 'is-fav-btn': favoriteDuas.includes(selectedDua.number) }"
+              @click="toggleFavorite(selectedDua.number)"
+            >
+              <Heart :size="14" aria-hidden="true" />
+              <span>{{ favoriteDuas.includes(selectedDua.number) ? 'نشان‌شده' : 'افزودن به نشان‌ها' }}</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" @click="copyFullDua(selectedDua)">
+              <Check v-if="copiedKey === 'full'" :size="14" aria-hidden="true" />
+              <Copy v-else :size="14" aria-hidden="true" />
+              <span>{{ copiedKey === 'full' ? 'کپی شد' : 'کپی متن کامل دعا' }}</span>
+            </button>
+          </div>
+
+          <div class="bismillah-line">بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</div>
+        </div>
+
+        <div class="ayah-list">
+          <div v-for="verse in selectedDua.verses" :key="verse.id" class="ayah-row">
+            <div class="ayah-top">
+              <span class="ayah-num">فراز {{ toPersianDigits(verse.id) }}</span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm ayah-copy-btn"
+                :aria-label="`کپی فراز ${toPersianDigits(verse.id)}`"
+                @click="copyVerse(verse, selectedDua)"
+              >
+                <Check v-if="copiedKey === `v-${verse.id}`" :size="14" aria-hidden="true" />
+                <Copy v-else :size="14" aria-hidden="true" />
+                <span>{{ copiedKey === `v-${verse.id}` ? 'کپی شد' : 'کپی فراز' }}</span>
+              </button>
+            </div>
+            <p class="ayah-ar" :style="{ fontSize: `${sahifaFontSize}px` }">{{ verse.arabic }}</p>
+            <p v-if="showSahifaTranslation" class="ayah-fa">{{ verse.persian }}</p>
+          </div>
+        </div>
+
+        <div class="dua-nav-footer">
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            :disabled="currentDuaIndex <= 0"
+            @click="prevSahifaDua"
+          >
+            <ChevronRight :size="16" aria-hidden="true" />
+            <span>دعای قبلی</span>
+          </button>
+          <span class="muted small tabular">
+            دعای {{ toPersianDigits(selectedDua.number) }} از ۵۴
+          </span>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="currentDuaIndex < 0 || currentDuaIndex >= filteredSahifaDuas.length - 1"
+            @click="nextSahifaDua"
+          >
+            <span>دعای بعدی</span>
+            <ChevronLeft :size="16" aria-hidden="true" />
+          </button>
+        </div>
+      </article>
+    </div>
+
+    <!-- Optional Extra Admin-Managed Sahifa Notes -->
+    <div v-if="extraSahifaItems.length" class="card extra-sahifa-card">
+      <h3 style="margin-top: 0">شرح‌ها و فرازهای منتخب پایگاه مسجد</h3>
+      <div class="extra-list">
+        <div v-for="item in extraSahifaItems" :key="item.id" class="extra-item">
+          <div class="meta-inline">
+            <span class="meta-cat">{{ item.category || 'صحیفه سجادیه' }}</span>
+            <span v-if="item.source" class="muted small">· {{ item.source }}</span>
+          </div>
+          <h4>{{ item.title }}</h4>
+          <p v-if="item.text_ar" class="ayah-ar" style="font-size: 1.35rem">{{ item.text_ar }}</p>
+          <p class="ayah-fa">{{ item.text_fa }}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Index Drawer -->
+    <Teleport to="body">
+      <div v-if="mobileDrawerOpen" class="sahifa-drawer-backdrop" @click="mobileDrawerOpen = false" />
+      <aside
+        v-if="mobileDrawerOpen"
+        ref="mobileDrawerRef"
+        class="sahifa-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="فهرست ۵۴ دعای صحیفه سجادیه"
+        tabindex="-1"
+      >
+        <div class="drawer-head">
+          <strong>فهرست ۵۴ دعای صحیفه</strong>
+          <button type="button" class="btn btn-ghost btn-sm" aria-label="بستن فهرست" @click="mobileDrawerOpen = false">
+            <X :size="18" aria-hidden="true" />
+          </button>
+        </div>
+        <div class="drawer-body">
+          <button
+            v-for="dua in filteredSahifaDuas"
+            :key="`m-${dua.number}`"
+            type="button"
+            class="index-item"
+            :class="{ active: dua.number === selectedDua?.number }"
+            @click="selectDua(dua.number)"
+          >
+            <span class="index-num tabular">{{ toPersianDigits(dua.number) }}</span>
+            <span class="index-text">
+              <strong>{{ dua.titleFa }}</strong>
+              <small>{{ dua.category }}</small>
+            </span>
+          </button>
+        </div>
+      </aside>
+    </Teleport>
+  </div>
+</template>
+
+<style scoped>
+.sahifa-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sahifa-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fav-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.controls-bar-inner {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr auto;
+  gap: 14px;
+  align-items: end;
+}
+
+.control-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.dua-select-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dua-select-wrap .select {
+  flex: 1;
+  min-width: 0;
+}
+
+.mobile-drawer-trigger {
+  display: none;
+  min-height: 42px;
+}
+
+.search-inline {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-ico {
+  position: absolute;
+  right: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.search-inp {
+  padding-right: 36px;
+}
+
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tool-icon-btn {
+  min-width: 36px;
+  padding-inline: 10px;
+}
+
+.font-size-label {
+  min-width: 24px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.sahifa-layout {
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.sahifa-index {
+  position: sticky;
+  top: 118px;
+  max-height: 74vh;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+}
+
+.index-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.92rem;
+}
+
+.index-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding-left: 4px;
+}
+
+.index-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: right;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.index-item:hover {
+  background: var(--bg-subtle);
+}
+
+.index-item.active {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.index-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 0.8rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.index-item.active .index-num {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .index-item.active .index-num {
+  color: #042f2e;
+}
+
+.index-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.index-text strong {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.index-text small {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.index-fav-dot {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.surah-sheet {
+  padding: 28px;
+}
+
+.surah-head {
+  text-align: center;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 22px;
+}
+
+.dua-badges {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.surah-arabic {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: clamp(1.6rem, 2.8vw, 2rem);
+  margin: 10px 0 4px;
+  color: var(--primary);
+  line-height: 1.65;
+}
+
+.dua-title-fa {
+  margin: 2px 0 8px;
+  font-size: 1.08rem;
+  color: var(--text-main);
+}
+
+.dua-head-actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.is-fav-btn {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.bismillah-line {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  font-size: 1.45rem;
+  color: var(--accent);
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.ayah-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ayah-row {
+  padding: 16px 18px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-page);
+}
+
+.ayah-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ayah-num {
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.ayah-copy-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+.ayah-ar {
+  font-family: 'Amiri', 'Vazirmatn', serif;
+  line-height: 2.35;
+  margin: 0 0 8px;
+  color: var(--text-main);
+}
+
+.ayah-fa {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--text-muted);
+  line-height: 1.95;
+}
+
+.dua-nav-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.extra-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.extra-item {
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.extra-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.extra-item h4 {
+  margin: 6px 0 8px;
+}
+
+.muted {
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.small {
+  font-size: 0.8rem;
+}
+
+/* Mobile Drawer */
+.sahifa-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(3px);
+}
+
+.sahifa-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(360px, 88vw);
+  z-index: 1210;
+  background: var(--bg-card);
+  border-left: 1px solid var(--border-color);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 980px) {
+  .controls-bar-inner {
+    grid-template-columns: 1fr;
+  }
+  .sahifa-layout {
+    grid-template-columns: 1fr;
+  }
+  .sahifa-index {
+    display: none;
+  }
+  .mobile-drawer-trigger {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 640px) {
+  .surah-sheet {
+    padding: 18px 14px;
+  }
+  .ayah-row {
+    padding: 12px 12px 15px;
+  }
+}
+</style>

@@ -142,7 +142,7 @@ export async function renderEstekharehCardBlob(entry: EstekharehEntry, niyyat = 
   let y = 212
 
   // Verdict Banner
-  const verdictH = niyyat.trim() ? 186 : 148
+  const verdictH = niyyat.trim() ? 156 : 122
   drawRoundedRect(ctx, 72, y, W - 144, verdictH, 20)
   ctx.fillStyle = tone.bg
   ctx.fill()
@@ -150,32 +150,23 @@ export async function renderEstekharehCardBlob(entry: EstekharehEntry, niyyat = 
   ctx.lineWidth = 2.5
   ctx.stroke()
 
-  // Verdict Badge Pill
-  const badgeW = 190
-  drawRoundedRect(ctx, W / 2 - badgeW / 2, y + 18, badgeW, 36, 18)
-  ctx.fillStyle = tone.badgeBg
-  ctx.fill()
-  ctx.fillStyle = '#ffffff'
-  ctx.font = '700 18px Vazirmatn, Tahoma, sans-serif'
-  ctx.fillText(tone.label, W / 2, y + 43)
-
   ctx.fillStyle = tone.text
-  ctx.font = '800 32px Vazirmatn, Tahoma, sans-serif'
-  ctx.fillText(entry.result, W / 2, y + 96)
+  ctx.font = '800 34px Vazirmatn, Tahoma, sans-serif'
+  ctx.fillText(entry.result, W / 2, y + 54)
 
   ctx.fillStyle = '#334155'
   ctx.font = '600 20px Vazirmatn, Tahoma, sans-serif'
   ctx.fillText(
     `سوره ${entry.surah} (آیه ${toFaNum(entry.ayah)})   •   صفحه ${toFaNum(entry.page)}   •   جزء ${toFaNum(entry.juz)}`,
     W / 2,
-    y + 132,
+    y + 96,
   )
 
   if (niyyat.trim()) {
     ctx.fillStyle = '#475569'
     ctx.font = '500 18px Vazirmatn, Tahoma, sans-serif'
     const niyyatShort = niyyat.trim().length > 64 ? `${niyyat.trim().slice(0, 64)}…` : niyyat.trim()
-    ctx.fillText(`نیت: ${niyyatShort}`, W / 2, y + 168)
+    ctx.fillText(`نیت: ${niyyatShort}`, W / 2, y + 132)
   }
 
   y += verdictH + 22

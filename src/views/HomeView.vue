@@ -347,6 +347,7 @@ onActivated(() => {
                 <span class="meta-cat">ذکر امروز ({{ todayDhikr.dayName }})</span>
                 <span class="meta-sep" aria-hidden="true">·</span>
                 <span class="tabular">{{ formatNumberFa(todayDhikr.count) }} مرتبه</span>
+                <RouterLink to="/quran?tab=salavat" class="dhikr-hub-link">تسبیحات و ادعیه ←</RouterLink>
               </div>
               <p class="today-dhikr-ar arabic-text">{{ todayDhikr.arabic }}</p>
               <p class="muted small" style="margin: 0; line-height: 1.7">{{ todayDhikr.translation }}</p>
@@ -1178,6 +1179,17 @@ onActivated(() => {
   font-size: 1.22rem;
   font-weight: 700;
   color: var(--primary);
+}
+
+.dhikr-hub-link {
+  margin-right: auto;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.dhikr-hub-link:hover {
+  text-decoration: underline;
 }
 
 .salavat-inline-top {
