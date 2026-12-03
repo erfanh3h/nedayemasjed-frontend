@@ -245,6 +245,22 @@ export class PublicApi {
     return this.request(`/api/public/quran/page/${pageNumber}${qs ? `?${qs}` : ''}`)
   }
 
+  static getSahifaDua(duaNumber: number): Promise<{
+    id: number
+    number: number
+    audio_url: string
+    verses: Array<{ id: number; arabic: string; persian: string }>
+  }> {
+    return this.request(`/api/public/sahifa/dua/${duaNumber}`)
+  }
+
+  static syncSahifaDuas(): Promise<{
+    count: number
+    updated_at: string | null
+  }> {
+    return this.request('/api/public/sahifa/sync', { method: 'POST' })
+  }
+
   static getRecentDonations(): Promise<{
     items: Array<{ id: string; target_title: string; amount_toman: number; verified_at: string }>
   }> {
