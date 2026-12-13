@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+// Hidden for now: import { RouterLink, useRouter } from 'vue-router'
 import { CheckCircle2, Copy, CreditCard, Lock, Upload, UserCheck, UserPlus } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import PersianDatePicker from './PersianDatePicker.vue'
@@ -17,7 +17,7 @@ const emit = defineEmits<{
   registered: [reg: EventRegistrationItem]
 }>()
 
-const router = useRouter()
+// Hidden for now: const router = useRouter()
 const guestName = ref('')
 const guestMobile = ref('')
 const note = ref('')
@@ -215,9 +215,11 @@ async function handleSubmit() {
       <div class="gate-icon"><Lock :size="24" /></div>
       <strong>ویژه کاربران عضو</strong>
       <p class="muted">برای ثبت‌نام در این رویداد ابتدا با شماره موبایل خود وارد شوید.</p>
+      <!-- Hidden for now:
       <button class="btn btn-primary" @click="router.push(`/auth?redirect=/events/${event.slug}`)">
         ورود / عضویت سریع با موبایل
       </button>
+      -->
     </div>
 
     <form v-else class="reg-form" @submit.prevent="handleSubmit">
@@ -231,8 +233,11 @@ async function handleSubmit() {
           <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 4px">
             <UserPlus :size="16" /> ثبت‌نام سریع مهمان (بدون نیاز به حساب)
           </div>
+          <span>فقط نام و شماره موبایل خود را وارد کنید.</span>
+          <!-- Hidden for now:
           <span>فقط نام و شماره موبایل خود را وارد کنید، یا </span>
           <RouterLink :to="`/auth?redirect=/events/${event.slug}`" class="inline-link">وارد حساب شوید</RouterLink>.
+          -->
         </div>
         <div class="field-group">
           <label for="ev-guest-name">نام و نام خانوادگی *</label>

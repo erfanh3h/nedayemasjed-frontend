@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+// Hidden for now: import { useRouter } from 'vue-router'
 import { BarChart3, CheckCircle2, Lock, Vote } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
@@ -16,7 +16,7 @@ const emit = defineEmits<{
   voted: [updatedEvent: EventItem]
 }>()
 
-const router = useRouter()
+// Hidden for now: const router = useRouter()
 const selectedIds = ref<string[]>([])
 const submitting = ref(false)
 
@@ -115,9 +115,11 @@ async function submitVote() {
     <div v-if="event.requires_auth && !appStore.user && !hasVoted && !isClosed" class="auth-gate">
       <Lock :size="20" style="color: var(--accent)" />
       <p>برای شرکت در این نظرسنجی باید وارد حساب کاربری خود شوید.</p>
+      <!-- Hidden for now:
       <button type="button" class="btn btn-primary" @click="router.push(`/auth?redirect=/events/${event.slug}`)">
         ورود / ثبت‌نام با موبایل
       </button>
+      -->
     </div>
 
     <template v-else>

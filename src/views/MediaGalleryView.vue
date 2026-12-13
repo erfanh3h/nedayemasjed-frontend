@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Download,
   FileText,
@@ -16,6 +16,8 @@ import {
   X,
 } from 'lucide-vue-next'
 import PaginationBar from '../components/PaginationBar.vue'
+import RelatedTagStrip from '../components/RelatedTagStrip.vue'
+import TagChipsRow from '../components/TagChipsRow.vue'
 import { PublicApi } from '../services/api'
 import { audioStore } from '../stores/audioStore'
 import type { MediaItem } from '../types'
@@ -25,12 +27,15 @@ import { useDialogA11y } from '../utils/useDialogA11y'
 defineOptions({ name: 'MediaGalleryView' })
 
 const route = useRoute()
+const router = useRouter()
 const items = ref<MediaItem[]>([])
+const sectionTags = ref<string[]>([])
 const currentPage = ref(1)
 const PAGE_SIZE = 9
 const loading = ref(true)
 const mediaType = ref('')
 const categoryFilter = ref('')
+const selectedTag = ref(typeof route.query.tag === 'string' ? route.query.tag : '')
 const search = ref('')
 function toggleMediaAudio(m: MediaItem) {
   audioStore.playTrack({
@@ -66,7 +71,7 @@ const categoryFilters = [
   { key: 'quran', label: 'تلاوت و قرآنی' },
   { key: 'maddahi', label: 'مداحی و روضه' },
   { key: 'youth', label: 'نوجوانان' },
-  { key: 'basij', label: 'بسیج' },
+  // Hidden for now: { key: 'basij', label: 'بسیج' },
   { key: 'video_report', label: 'گزارش ویدئویی' },
   { key: 'document', label: 'سند و جزوه' },
   { key: 'banner', label: 'بنر و پوستر' },
@@ -76,7 +81,9 @@ const categoryFilters = [
 const filteredItems = computed(() => {
   const q = search.value.trim().toLowerCase()
   if (!q) return items.value
-  return items.value.filter((m) => `${m.title || ''} ${m.description || ''}`.toLowerCase().includes(q))
+  return items.value.filter((m) =>
+    `${m.title || ''} ${m.description || ''} ${(m.tags || []).join(' ')}`.toLowerCase().includes(q),
+  )
 })
 
 const paginatedItems = computed(() => {
@@ -84,7 +91,7 @@ const paginatedItems = computed(() => {
   return filteredItems.value.slice(start, start + PAGE_SIZE)
 })
 
-const hasActiveFilters = computed(() => Boolean(mediaType.value || categoryFilter.value || search.value.trim()))
+const hasActiveFilters = computed(() => Boolean(mediaType.value || categoryFilter.value || selectedTag.value || search.value.trim()))
 
 watch(filteredItems, () => {
   currentPage.value = 1
@@ -93,16 +100,32 @@ watch(filteredItems, () => {
 async function loadMedia() {
   loading.value = true
   try {
-    const res = await PublicApi.getMedia(mediaType.value || undefined, categoryFilter.value || undefined)
+    const res = await PublicApi.getMedia(
+      mediaType.value || undefined,
+      categoryFilter.value || undefined,
+      selectedTag.value || undefined,
+    )
     items.value = res.items
   } finally {
     loading.value = false
   }
 }
 
+async function loadMediaTags() {
+  try {
+    const res = await PublicApi.getTags(80)
+    sectionTags.value = (res.items || [])
+      .filter((t) => (t.sections?.media || 0) > 0)
+      .map((t) => t.tag)
+  } catch {
+    // non-fatal
+  }
+}
+
 function resetAllFilters() {
   mediaType.value = ''
   categoryFilter.value = ''
+  selectedTag.value = ''
   search.value = ''
 }
 
@@ -130,7 +153,23 @@ async function restoreMediaFromRouteOrPlayer() {
   }
 }
 
-watch([mediaType, categoryFilter], loadMedia)
+watch([mediaType, categoryFilter, selectedTag], loadMedia)
+watch(selectedTag, (val) => {
+  const nextQuery = { ...route.query }
+  if (val) {
+    nextQuery.tag = val
+  } else {
+    delete nextQuery.tag
+  }
+  router.replace({ query: nextQuery }).catch(() => {})
+})
+watch(
+  () => route.query.tag,
+  (val) => {
+    const clean = typeof val === 'string' ? val : ''
+    if (clean !== selectedTag.value) selectedTag.value = clean
+  },
+)
 watch(
   () => route.query.mediaId,
   () => {
@@ -147,6 +186,7 @@ onActivated(() => {
   if (route.query.mediaId) restoreMediaFromRouteOrPlayer()
 })
 onMounted(async () => {
+  loadMediaTags()
   await loadMedia()
   if (route.query.mediaId) await restoreMediaFromRouteOrPlayer()
 })
@@ -227,6 +267,11 @@ onMounted(async () => {
           </button>
         </div>
       </div>
+
+      <template v-if="sectionTags.length || selectedTag">
+        <div class="filter-divider" />
+        <RelatedTagStrip v-model="selectedTag" :tags="sectionTags" />
+      </template>
     </div>
 
     <div v-if="loading" class="grid grid-3">
@@ -312,6 +357,7 @@ onMounted(async () => {
         </div>
         <h3 style="margin: 0; font-size: 1.02rem">{{ m.title }}</h3>
         <p v-if="m.description" class="muted">{{ m.description }}</p>
+        <TagChipsRow :tags="m.tags" :active-tag="selectedTag" compact :max="4" />
 
         <div v-if="m.media_type === 'image' || m.media_type === 'video'" class="media-card-foot">
           <a
@@ -326,6 +372,11 @@ onMounted(async () => {
           </a>
         </div>
       </div>
+
+      <template v-if="sectionTags.length || selectedTag">
+        <div class="filter-divider" />
+        <RelatedTagStrip v-model="selectedTag" :tags="sectionTags" />
+      </template>
     </div>
 
     <!-- Image Lightbox -->

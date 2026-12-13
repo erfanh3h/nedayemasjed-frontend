@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router' // Hidden for now: RouterLink
 import {
   Check,
   CheckCircle2,
@@ -14,7 +14,9 @@ import {
   UserCheck,
 } from 'lucide-vue-next'
 import PaginationBar from '../components/PaginationBar.vue'
+import RelatedTagStrip from '../components/RelatedTagStrip.vue'
 import ShareBar from '../components/ShareBar.vue'
+import TagChipsRow from '../components/TagChipsRow.vue'
 import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type { CampaignItem } from '../types'
@@ -24,10 +26,13 @@ import { toEnglishDigits, toPersianDigits } from '../utils/jalali'
 defineOptions({ name: 'DonationsView' })
 
 const route = useRoute()
+const router = useRouter()
 const campaigns = ref<CampaignItem[]>([])
 const recentDonations = ref<Array<{ id: string; target_title: string; amount_toman: number; verified_at: string }>>([])
 const selectedCampaignId = ref('')
 const selectedCategory = ref('')
+const selectedTag = ref(typeof route.query.tag === 'string' ? route.query.tag : '')
+const sectionTags = ref<string[]>([])
 const campaignPage = ref(1)
 const CAMPAIGNS_PER_PAGE = 4
 const recentPage = ref(1)
@@ -58,8 +63,14 @@ const categoryOptions = computed(() => {
 })
 
 const filteredCampaigns = computed(() => {
-  if (!selectedCategory.value) return campaigns.value
-  return campaigns.value.filter((c) => c.category === selectedCategory.value)
+  return campaigns.value.filter((c) => {
+    if (selectedCategory.value && c.category !== selectedCategory.value) return false
+    if (selectedTag.value) {
+      const target = selectedTag.value.toLowerCase()
+      if (!(c.tags || []).some((t) => t.toLowerCase() === target)) return false
+    }
+    return true
+  })
 })
 
 const paginatedCampaigns = computed(() => {
@@ -72,9 +83,27 @@ const paginatedRecentDonations = computed(() => {
   return recentDonations.value.slice(start, start + RECENT_PER_PAGE)
 })
 
-watch(selectedCategory, () => {
+watch([selectedCategory, selectedTag], () => {
   campaignPage.value = 1
 })
+
+watch(selectedTag, (val) => {
+  const nextQuery = { ...route.query }
+  if (val) {
+    nextQuery.tag = val
+  } else {
+    delete nextQuery.tag
+  }
+  router.replace({ query: nextQuery }).catch(() => {})
+})
+
+watch(
+  () => route.query.tag,
+  (val) => {
+    const clean = typeof val === 'string' ? val : ''
+    if (clean !== selectedTag.value) selectedTag.value = clean
+  },
+)
 
 const selectedCampaign = computed(
   () => filteredCampaigns.value.find((c) => c.id === selectedCampaignId.value) || filteredCampaigns.value[0] || null,
@@ -183,12 +212,16 @@ function selectPaymentMethod(method: 'card_transfer' | 'gateway') {
 }
 
 async function loadData() {
-  const [cRes, rRes, catRes] = await Promise.all([
+  const [cRes, rRes, catRes, tagsRes] = await Promise.all([
     PublicApi.getCampaigns(),
     PublicApi.getRecentDonations(),
     PublicApi.getCategories('charity').catch(() => ({ items: [] })),
+    PublicApi.getTags(80).catch(() => ({ items: [] })),
   ])
   dynamicCharityCategories.value = (catRes.items || []).map((c) => c.label).filter(Boolean)
+  sectionTags.value = (tagsRes.items || [])
+    .filter((t) => (t.sections?.campaigns || 0) > 0)
+    .map((t) => t.tag)
   campaigns.value = cRes.items
   recentDonations.value = rRes.items
   const slugQuery = String(route.query.campaign || '')
@@ -318,10 +351,13 @@ onMounted(loadData)
       <div>
         <h1 class="section-title">نذورات، صدقات و حمایت‌های مردمی</h1>
         <p class="section-subtitle">
-          مشارکت آنلاین در پویش‌های مسجد —
+          مشارکت آنلاین در پویش‌های مسجد
+          <!-- Hidden for now:
+          —
           <RouterLink to="/transparency" style="color: var(--primary); font-weight: 700">
             مشاهده کارنامه شفافیت مالی
           </RouterLink>
+          -->
         </p>
       </div>
       <ShareBar title="نذورات و پویش‌های مردمی ندای مسجد" />
@@ -342,6 +378,10 @@ onMounted(loadData)
           {{ cat }}
         </button>
       </div>
+      <template v-if="sectionTags.length || selectedTag">
+        <div style="height: 1px; background: var(--border-color); margin-block: 12px" />
+        <RelatedTagStrip v-model="selectedTag" :tags="sectionTags" />
+      </template>
     </div>
 
     <div class="donations-layout">
@@ -371,6 +411,7 @@ onMounted(loadData)
           </div>
           <h3>{{ camp.title }}</h3>
           <p class="muted">{{ camp.description }}</p>
+          <TagChipsRow :tags="camp.tags" :active-tag="selectedTag" compact :max="4" />
           <template v-if="isCampaignUnlimited(camp)">
             <div class="unlimited-box tabular">
               <span>مشارکت ثبت‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
@@ -468,12 +509,14 @@ onMounted(loadData)
           <p class="muted">
             مشارکت در پویش «{{ selectedCampaign.title }}» تنها برای کاربران ثبت‌نام‌شده مجاز است. برای پرداخت ابتدا با شماره موبایل خود وارد شوید.
           </p>
+          <!-- Hidden for now: auth link
           <RouterLink
             :to="`/auth?redirect=${encodeURIComponent(`/donations?campaign=${selectedCampaign.slug}`)}`"
             class="btn btn-primary"
           >
             ورود / عضویت سریع با موبایل
           </RouterLink>
+          -->
         </div>
 
         <form v-else-if="selectedCampaign" class="pay-form" @submit.prevent="handleDonate">

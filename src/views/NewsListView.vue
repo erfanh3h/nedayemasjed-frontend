@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Newspaper, Paperclip, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-vue-next'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import PaginationBar from '../components/PaginationBar.vue'
+import RelatedTagStrip from '../components/RelatedTagStrip.vue'
+import TagChipsRow from '../components/TagChipsRow.vue'
 import { PublicApi } from '../services/api'
 import type { CategoryItem, PostItem } from '../types'
 import { formatJalaliDate, formatNumberFa, postCategoryLabel, resolveMediaUrl } from '../utils/format'
@@ -18,15 +20,19 @@ const DEFAULT_CATEGORIES: Array<{ key: string; label: string }> = [
   { key: 'eitaa', label: 'بازنشر ایتا' },
   { key: 'quran', label: 'قرآنی و معارف' },
   { key: 'youth', label: 'نوجوانان' },
-  { key: 'basij', label: 'بسیج' },
+  // Hidden for now: { key: 'basij', label: 'بسیج' },
   { key: 'charity', label: 'خیریه و مواسات' },
   { key: 'report', label: 'گزارش تصویری' },
 ]
 
+const route = useRoute()
+const router = useRouter()
 const posts = ref<PostItem[]>([])
 const dynamicCategories = ref<CategoryItem[]>([])
+const sectionTags = ref<string[]>([])
 const loading = ref(true)
 const category = ref('')
+const selectedTag = ref(typeof route.query.tag === 'string' ? route.query.tag : '')
 const search = ref('')
 const fromDate = ref('')
 const toDate = ref('')
@@ -44,7 +50,7 @@ const categories = computed(() => {
   return [{ key: '', label: 'همه اخبار' }, ...Array.from(map.entries()).map(([key, label]) => ({ key, label }))]
 })
 
-const hasActiveFilters = computed(() => Boolean(category.value || search.value.trim() || fromDate.value || toDate.value))
+const hasActiveFilters = computed(() => Boolean(category.value || selectedTag.value || search.value.trim() || fromDate.value || toDate.value))
 
 function resolveCategoryLabel(cat: string): string {
   const found = dynamicCategories.value.find((c) => c.key === cat || c.label === cat)
@@ -71,6 +77,7 @@ async function loadPosts() {
   try {
     const res = await PublicApi.getPosts({
       category: category.value || undefined,
+      tag: selectedTag.value || undefined,
       q: search.value.trim() || undefined,
       from_date: fromDate.value || undefined,
       to_date: toDate.value || undefined,
@@ -83,8 +90,14 @@ async function loadPosts() {
 
 async function loadCategories() {
   try {
-    const res = await PublicApi.getCategories('news')
-    dynamicCategories.value = res.items || []
+    const [catRes, tagsRes] = await Promise.all([
+      PublicApi.getCategories('news'),
+      PublicApi.getTags(80).catch(() => ({ items: [] })),
+    ])
+    dynamicCategories.value = catRes.items || []
+    sectionTags.value = (tagsRes.items || [])
+      .filter((t) => (t.sections?.posts || 0) > 0)
+      .map((t) => t.tag)
   } catch {
     // fallback to defaults
   }
@@ -97,13 +110,32 @@ function clearSearch() {
 
 function resetAllFilters() {
   category.value = ''
+  selectedTag.value = ''
   search.value = ''
   fromDate.value = ''
   toDate.value = ''
+  router.replace({ query: {} }).catch(() => {})
   loadPosts()
 }
 
 watch(category, loadPosts)
+watch(selectedTag, (val) => {
+  const nextQuery = { ...route.query }
+  if (val) {
+    nextQuery.tag = val
+  } else {
+    delete nextQuery.tag
+  }
+  router.replace({ query: nextQuery }).catch(() => {})
+  loadPosts()
+})
+watch(
+  () => route.query.tag,
+  (val) => {
+    const clean = typeof val === 'string' ? val : ''
+    if (clean !== selectedTag.value) selectedTag.value = clean
+  },
+)
 onMounted(() => {
   loadCategories()
   loadPosts()
@@ -185,6 +217,11 @@ onMounted(() => {
           </button>
         </div>
       </div>
+
+      <template v-if="sectionTags.length || selectedTag">
+        <div class="filter-divider" />
+        <RelatedTagStrip v-model="selectedTag" :tags="sectionTags" />
+      </template>
     </div>
 
     <div v-if="loading" class="grid grid-3" style="margin-top: 22px">
@@ -217,6 +254,7 @@ onMounted(() => {
         </div>
         <h3>{{ post.title }}</h3>
         <p class="muted">{{ post.summary }}</p>
+        <TagChipsRow :tags="post.tags" :active-tag="selectedTag" compact :max="3" />
         <div class="foot tabular">
           {{ formatJalaliDate(post.created_at) }} · {{ formatNumberFa(post.views_count) }} بازدید
         </div>

@@ -4,7 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import {
   ArrowLeft,
   Calendar,
-  LogIn,
+  // Hidden for now: LogIn,
   Menu,
   Moon,
   Pin,
@@ -25,7 +25,8 @@ useDialogA11y(mobileOpen, drawerRef, () => {
 })
 
 const youthEnabled = computed(() => appStore.settings?.features?.youth_enabled !== false)
-const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !== false)
+// Hidden for now: const basijEnabled = computed(() => appStore.settings?.features?.basij_enabled !== false)
+const basijEnabled = computed(() => false)
 
 const DEFAULT_NAV_LINKS = [
   { id: 'home', label: 'خانه', path: '/', open_new_tab: false, visible: true, order: 1 },
@@ -37,17 +38,21 @@ const DEFAULT_NAV_LINKS = [
   { id: 'contact', label: 'تماس و پیگیری', path: '/contact', open_new_tab: false, visible: true, order: 7 },
 ]
 
+const HIDDEN_PATHS = new Set(['/basij', '/transparency', '/contact', '/track', '/auth', '/profile'])
+
 // Normal main navigation items (excludes /basij & /youth since they are stacked to the top priority bar)
 const mainNavItems = computed(() => {
   const raw = appStore.settings?.navigation_links
   const links = raw && raw.length > 0 ? raw : DEFAULT_NAV_LINKS
   return [...links]
-    .filter((l) => l.visible && l.path !== '/basij' && l.path !== '/youth')
+    .filter((l) => l.visible && l.path !== '/basij' && l.path !== '/youth' && !HIDDEN_PATHS.has(l.path))
     .sort((a, b) => a.order - b.order)
 })
 
 // Admin-pinned special events & header highlights stacked at the top alongside Basij & Youth
-const pinnedHighlights = computed(() => appStore.settings?.resolved_header_highlights || [])
+const pinnedHighlights = computed(() =>
+  (appStore.settings?.resolved_header_highlights || []).filter((hl) => !HIDDEN_PATHS.has(hl.url)),
+)
 
 const announcement = computed(() => {
   const th = appStore.settings?.theme
@@ -195,6 +200,7 @@ function isSafeUrl(url: string): boolean {
             <Moon v-else :size="17" />
           </button>
 
+          <!-- Hidden for now: Authentication / Profile CTA
           <RouterLink
             v-if="appStore.user"
             to="/profile"
@@ -208,6 +214,7 @@ function isSafeUrl(url: string): boolean {
             <LogIn :size="15" />
             <span>ورود / عضویت</span>
           </RouterLink>
+          -->
 
           <button
             class="icon-btn mobile-toggle"

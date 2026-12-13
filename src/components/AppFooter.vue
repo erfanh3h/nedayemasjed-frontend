@@ -4,7 +4,6 @@ import { RouterLink } from 'vue-router'
 import { ArrowUp, ArrowUpLeft, Mail, MapPin, Phone, Smartphone } from 'lucide-vue-next'
 import { appStore } from '../stores/appStore'
 
-const siteName = computed(() => appStore.settings?.site_name || 'ندای مسجد')
 const contact = computed(() => appStore.settings?.contact)
 
 const quickServices = [
@@ -12,8 +11,9 @@ const quickServices = [
   { label: 'پرسش و پاسخ شرعی', to: '/qa' },
   { label: 'استخاره با قرآن', to: '/quran?tab=estekhareh' },
   { label: 'ختم جمعی قرآن', to: '/quran?tab=khatm' },
-  { label: 'شفافیت مالی و نذورات', to: '/transparency' },
-  { label: 'پیگیری کد و تماس', to: '/contact' },
+  // Hidden for now:
+  // { label: 'شفافیت مالی و نذورات', to: '/transparency' },
+  // { label: 'پیگیری کد و تماس', to: '/contact' },
 ]
 
 function scrollToTop() {
@@ -78,7 +78,7 @@ function scrollToTop() {
 
     <div class="footer-bottom">
       <div class="container footer-bottom-inner">
-        <span>{{ contact?.footer_text || `تمامی حقوق متعلق به ${siteName} است.` }}</span>
+        <span>{{ contact?.footer_text || 'تمامی حقوق متعلق به پایگاه فرهنگی ندای مسجد/ گروه فرهنگی تبلیغی امام سجاد علیه السلام می‌باشد.' }}</span>
         <button type="button" class="back-top-btn" aria-label="بازگشت به بالای صفحه" @click="scrollToTop">
           <span>بازگشت به بالا</span>
           <ArrowUp :size="14" aria-hidden="true" />

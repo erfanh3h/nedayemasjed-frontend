@@ -1,21 +1,27 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Calendar, Clock, Sparkles, User, Users } from 'lucide-vue-next'
 import ProgramEnrollModal from '../components/ProgramEnrollModal.vue'
 import PaginationBar from '../components/PaginationBar.vue'
+import RelatedTagStrip from '../components/RelatedTagStrip.vue'
 import ShareBar from '../components/ShareBar.vue'
+import TagChipsRow from '../components/TagChipsRow.vue'
 import { PublicApi } from '../services/api'
 import type { EventItem, YouthProgramItem } from '../types'
 import { formatNumberFa, resolveMediaUrl } from '../utils/format'
 
 defineOptions({ name: 'YouthView' })
 
+const route = useRoute()
+const router = useRouter()
 const loading = ref(true)
 const config = ref({ enabled: true, title: 'باشگاه فرهنگی و معرفتی نوجوانان', subtitle: '', age_range: '۱۲ تا ۱۸ سال' })
 const programs = ref<YouthProgramItem[]>([])
 const events = ref<EventItem[]>([])
+const sectionTags = ref<string[]>([])
 const selectedCategory = ref('')
+const selectedTag = ref(typeof route.query.tag === 'string' ? route.query.tag : '')
 const activeProgram = ref<YouthProgramItem | null>(null)
 
 const categories = computed(() => Array.from(new Set(programs.value.map((p) => p.category))))
@@ -36,15 +42,48 @@ const paginatedEvents = computed(() => {
 })
 watch(selectedCategory, () => { progPage.value = 1 })
 
-onMounted(async () => {
+async function loadYouthHub() {
+  loading.value = true
   try {
-    const res = await PublicApi.getYouth()
+    const res = await PublicApi.getYouth(undefined, selectedTag.value || undefined)
     config.value = res.config
     programs.value = res.programs
     events.value = res.events
   } finally {
     loading.value = false
   }
+}
+
+watch(selectedTag, (val) => {
+  progPage.value = 1
+  eventPage.value = 1
+  const nextQuery = { ...route.query }
+  if (val) {
+    nextQuery.tag = val
+  } else {
+    delete nextQuery.tag
+  }
+  router.replace({ query: nextQuery }).catch(() => {})
+  loadYouthHub()
+})
+
+watch(
+  () => route.query.tag,
+  (val) => {
+    const clean = typeof val === 'string' ? val : ''
+    if (clean !== selectedTag.value) selectedTag.value = clean
+  },
+)
+
+onMounted(async () => {
+  PublicApi.getTags(80)
+    .then((res) => {
+      sectionTags.value = (res.items || [])
+        .filter((t) => (t.sections?.youth || 0) > 0 || (t.sections?.events || 0) > 0)
+        .map((t) => t.tag)
+    })
+    .catch(() => {})
+  await loadYouthHub()
 })
 </script>
 
@@ -57,14 +96,14 @@ onMounted(async () => {
       <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between">
         <div style="display: flex; gap: 10px; flex-wrap: wrap">
           <RouterLink to="/events" class="btn btn-primary">ثبت‌نام اردو و کلاس‌ها</RouterLink>
-          <RouterLink to="/contact" class="btn btn-accent">پیشنهاد برنامه نوجوانانه</RouterLink>
+          <!-- Hidden for now: <RouterLink to="/contact" class="btn btn-accent">پیشنهاد برنامه نوجوانانه</RouterLink> -->
         </div>
         <ShareBar :title="config.title" :summary="config.subtitle" />
       </div>
     </div>
 
-    <div v-if="categories.length" class="card" style="margin-block: 20px">
-      <div class="filter-pills">
+    <div v-if="categories.length || sectionTags.length || selectedTag" class="card" style="margin-block: 20px">
+      <div v-if="categories.length" class="filter-pills">
         <button class="pill-btn" :class="{ active: selectedCategory === '' }" @click="selectedCategory = ''">همه برنامه‌ها</button>
         <button
           v-for="cat in categories"
@@ -76,6 +115,10 @@ onMounted(async () => {
           {{ cat }}
         </button>
       </div>
+      <template v-if="sectionTags.length || selectedTag">
+        <div v-if="categories.length" style="height: 1px; background: var(--border-color); margin-block: 12px" />
+        <RelatedTagStrip v-model="selectedTag" :tags="sectionTags" />
+      </template>
     </div>
 
     <div v-if="loading" class="grid grid-3">
@@ -93,6 +136,7 @@ onMounted(async () => {
         </div>
         <h3 style="margin: 4px 0">{{ p.title }}</h3>
         <p class="muted">{{ p.description }}</p>
+        <TagChipsRow :tags="p.tags" :active-tag="selectedTag" compact :max="4" />
         <div class="prog-meta">
           <span v-if="p.event_date"><Calendar :size="14" /> {{ p.event_date }}</span>
           <span v-if="p.schedule"><Clock :size="14" /> {{ p.schedule }}</span>
@@ -120,6 +164,7 @@ onMounted(async () => {
         <RouterLink v-for="evt in paginatedEvents" :key="evt.id" :to="`/events/${evt.slug}`" class="card card-interactive evt-mini">
           <h3 style="margin: 0">{{ evt.title }}</h3>
           <p class="muted">{{ evt.summary }}</p>
+          <TagChipsRow :tags="evt.tags" :active-tag="selectedTag" compact :max="3" />
           <div class="prog-meta">
             <span><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
             <span v-if="evt.event_type === 'poll'"><Users :size="14" /> {{ formatNumberFa(evt.poll_total_votes || 0) }} رأی</span>

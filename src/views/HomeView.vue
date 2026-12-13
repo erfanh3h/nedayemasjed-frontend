@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Calendar,
   Clock,
+  Hash,
   HeartHandshake,
   Infinity as InfinityIcon,
   Lock,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
+import TagChipsRow from '../components/TagChipsRow.vue'
 import { appStore } from '../stores/appStore'
 import type { CampaignItem, HomeBundle } from '../types'
 import {
@@ -426,6 +428,7 @@ onActivated(() => {
             </div>
             <h3 class="card-h3">{{ camp.title }}</h3>
             <p class="muted card-body-text">{{ camp.description }}</p>
+            <TagChipsRow :tags="camp.tags" compact :max="3" />
 
             <div v-if="isCampaignUnlimited(camp)" class="unlimited-summary tabular">
               <span>مشارکت ثبت‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
@@ -503,6 +506,7 @@ onActivated(() => {
 
             <h3 class="card-h3">{{ evt.title }}</h3>
             <p class="muted card-body-text">{{ evt.summary }}</p>
+            <TagChipsRow :tags="evt.tags" compact :max="3" />
 
             <div class="meta-row tabular">
               <span v-if="evt.start_at"><Calendar :size="14" /> {{ evt.start_at }}<template v-if="evt.end_at"> تا {{ evt.end_at }}</template></span>
@@ -585,6 +589,7 @@ onActivated(() => {
 
             <h3 class="card-h3">{{ post.title }}</h3>
             <p class="muted card-body-text">{{ post.summary }}</p>
+            <TagChipsRow :tags="post.tags" compact :max="3" />
           </RouterLink>
         </div>
       </section>
@@ -596,10 +601,12 @@ onActivated(() => {
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
+          <!-- Hidden for now:
           <RouterLink to="/contact" class="btn btn-outline btn-sm">
             <span>ارسال پیام و تماس</span>
             <ArrowLeft :size="14" />
           </RouterLink>
+          -->
         </div>
 
         <div class="grid grid-3">
@@ -643,11 +650,43 @@ onActivated(() => {
             </div>
             <h3 class="card-h3">{{ faq.question }}</h3>
             <p class="muted card-body-text">{{ faq.answer }}</p>
+            <TagChipsRow :tags="faq.tags" compact :max="3" />
           </div>
         </div>
       </section>
 
     </template>
+
+    <!-- Popular Cross-Section Hashtags Strip -->
+    <section v-if="bundle.popular_tags?.length" class="container section-tight">
+      <div class="card topics-card">
+        <div class="topics-head">
+          <div class="topics-title-row">
+            <Hash :size="17" class="topics-ico" />
+            <div>
+              <h2 class="topics-heading">مرور موضوعی و هشتگ‌های سایت</h2>
+              <p class="muted small" style="margin: 2px 0 0">مشاهده مطالب، رویدادها، پویش‌ها و رسانه‌های مرتبط ذیل هر هشتگ</p>
+            </div>
+          </div>
+          <RouterLink to="/tags" class="btn btn-outline btn-sm">
+            <span>همه هشتگ‌ها</span>
+            <ArrowLeft :size="14" />
+          </RouterLink>
+        </div>
+        <div class="topics-cloud">
+          <RouterLink
+            v-for="t in bundle.popular_tags"
+            :key="t.tag"
+            :to="`/tags/${encodeURIComponent(t.tag)}`"
+            class="topic-pill"
+          >
+            <span class="topic-hash">#</span>
+            <span>{{ t.tag }}</span>
+            <span class="topic-count tabular">{{ formatNumberFa(t.count) }}</span>
+          </RouterLink>
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -1481,5 +1520,75 @@ onActivated(() => {
   .dhikr-counter-actions .btn {
     flex: 1;
   }
+}
+
+.topics-card {
+  padding: 20px 24px;
+}
+
+.topics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.topics-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.topics-ico {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.topics-heading {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.topics-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 0.84rem;
+  font-weight: 700;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, transform 0.14s ease;
+}
+
+.topic-pill:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.topic-hash {
+  color: var(--primary);
+  opacity: 0.8;
+}
+
+.topic-count {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 1px 6px;
+  border-radius: 999px;
 }
 </style>

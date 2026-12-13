@@ -26,12 +26,22 @@ const router = createRouter({
     { path: '/basij', name: 'basij', component: () => import('../views/BasijView.vue') },
     { path: '/transparency', name: 'transparency', component: () => import('../views/TransparencyView.vue') },
     { path: '/qa', name: 'qa', component: () => import('../views/QaView.vue') },
+    { path: '/tags', name: 'tags-directory', component: () => import('../views/HashtagView.vue') },
+    { path: '/tags/:tag', name: 'tag-detail', component: () => import('../views/HashtagView.vue') },
     { path: '/contact', name: 'contact', component: () => import('../views/ContactView.vue') },
     { path: '/track', name: 'track', component: () => import('../views/ContactView.vue') },
     { path: '/auth', name: 'auth', component: () => import('../views/AuthView.vue') },
     { path: '/profile', name: 'profile', component: () => import('../views/ProfileView.vue') },
     { path: '/payment/callback', name: 'payment-callback', component: () => import('../views/PaymentCallbackView.vue') },
   ],
+})
+
+// Temporarily hidden/inaccessible routes
+const HIDDEN_ROUTES = new Set(['/basij', '/transparency', '/contact', '/track', '/auth', '/profile'])
+router.beforeEach((to) => {
+  if (HIDDEN_ROUTES.has(to.path)) {
+    return { path: '/' }
+  }
 })
 
 export default router
