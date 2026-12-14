@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { BarChart3, Calendar, Clock, Lock, MapPin, RotateCcw, Search, SlidersHorizontal, Users, X } from 'lucide-vue-next'
 import PersianDatePicker from '../components/PersianDatePicker.vue'
 import PaginationBar from '../components/PaginationBar.vue'
+import RelatedTagStrip from '../components/RelatedTagStrip.vue'
+import TagChipsRow from '../components/TagChipsRow.vue'
 import { PublicApi } from '../services/api'
 import type { CategoryItem, EventItem } from '../types'
 import { eventCategoryLabel, formatNumberFa, formatToman, resolveMediaUrl } from '../utils/format'
@@ -23,10 +25,14 @@ const DEFAULT_CATEGORIES: Array<{ key: string; label: string }> = [
   { key: 'sports', label: 'ورزشی و سلامت' },
 ]
 
+const route = useRoute()
+const router = useRouter()
 const events = ref<EventItem[]>([])
 const dynamicCategories = ref<CategoryItem[]>([])
+const sectionTags = ref<string[]>([])
 const loading = ref(true)
 const category = ref('')
+const selectedTag = ref(typeof route.query.tag === 'string' ? route.query.tag : '')
 const accessFilter = ref<'all' | 'guest' | 'auth'>('all')
 const search = ref('')
 const fromDate = ref('')
@@ -57,7 +63,7 @@ const filteredEvents = computed(() => {
     if (accessFilter.value === 'guest' && e.requires_auth) return false
     if (accessFilter.value === 'auth' && !e.requires_auth) return false
     if (q) {
-      const hay = `${e.title || ''} ${e.summary || ''} ${e.location || ''}`.toLowerCase()
+      const hay = `${e.title || ''} ${e.summary || ''} ${e.location || ''} ${(e.tags || []).join(' ')}`.toLowerCase()
       if (!hay.includes(q)) return false
     }
     return true
@@ -65,7 +71,7 @@ const filteredEvents = computed(() => {
 })
 
 const hasActiveFilters = computed(() =>
-  Boolean(category.value || accessFilter.value !== 'all' || search.value.trim() || fromDate.value || toDate.value),
+  Boolean(category.value || selectedTag.value || accessFilter.value !== 'all' || search.value.trim() || fromDate.value || toDate.value),
 )
 
 async function loadEvents() {
@@ -73,6 +79,7 @@ async function loadEvents() {
   try {
     const res = await PublicApi.getEvents({
       category: category.value || undefined,
+      tag: selectedTag.value || undefined,
       from_date: fromDate.value || undefined,
       to_date: toDate.value || undefined,
     })
@@ -84,8 +91,14 @@ async function loadEvents() {
 
 async function loadCategories() {
   try {
-    const res = await PublicApi.getCategories('events')
-    dynamicCategories.value = res.items || []
+    const [catRes, tagsRes] = await Promise.all([
+      PublicApi.getCategories('events'),
+      PublicApi.getTags(80).catch(() => ({ items: [] })),
+    ])
+    dynamicCategories.value = catRes.items || []
+    sectionTags.value = (tagsRes.items || [])
+      .filter((t) => (t.sections?.events || 0) > 0)
+      .map((t) => t.tag)
   } catch {
     // fallback to defaults
   }
@@ -93,14 +106,33 @@ async function loadCategories() {
 
 function resetAllFilters() {
   category.value = ''
+  selectedTag.value = ''
   accessFilter.value = 'all'
   search.value = ''
   fromDate.value = ''
   toDate.value = ''
+  router.replace({ query: {} }).catch(() => {})
   loadEvents()
 }
 
 watch(category, loadEvents)
+watch(selectedTag, (val) => {
+  const nextQuery = { ...route.query }
+  if (val) {
+    nextQuery.tag = val
+  } else {
+    delete nextQuery.tag
+  }
+  router.replace({ query: nextQuery }).catch(() => {})
+  loadEvents()
+})
+watch(
+  () => route.query.tag,
+  (val) => {
+    const clean = typeof val === 'string' ? val : ''
+    if (clean !== selectedTag.value) selectedTag.value = clean
+  },
+)
 const paginatedEvents = computed(() => {
   const start = (currentPage.value - 1) * PAGE_SIZE
   return filteredEvents.value.slice(start, start + PAGE_SIZE)
@@ -192,6 +224,11 @@ onMounted(() => {
           </button>
         </div>
       </div>
+
+      <template v-if="sectionTags.length || selectedTag">
+        <div class="filter-divider" />
+        <RelatedTagStrip v-model="selectedTag" :tags="sectionTags" />
+      </template>
     </div>
 
     <div v-if="loading" class="grid grid-2">
@@ -222,6 +259,7 @@ onMounted(() => {
         </div>
         <h3>{{ evt.title }}</h3>
         <p class="muted">{{ evt.summary }}</p>
+        <TagChipsRow :tags="evt.tags" :active-tag="selectedTag" compact :max="3" />
 
         <div
           v-if="evt.registration_deadline"

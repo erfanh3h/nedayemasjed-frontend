@@ -19,6 +19,8 @@ import type {
   QuranSurahMeta,
   SiteSettings,
   SubmissionItem,
+  TagHubResponse,
+  TagSummaryItem,
   TransparencyReport,
   YouthProgramItem,
   ZikrState,
@@ -85,9 +87,10 @@ export class PublicApi {
     return this.request<SiteSettings>('/api/public/settings')
   }
 
-  static getPosts(params: { category?: string; q?: string; from_date?: string; to_date?: string } = {}): Promise<{ items: PostItem[]; total: number }> {
+  static getPosts(params: { category?: string; tag?: string; q?: string; from_date?: string; to_date?: string } = {}): Promise<{ items: PostItem[]; total: number }> {
     const qs = new URLSearchParams()
     if (params.category) qs.set('category', params.category)
+    if (params.tag) qs.set('tag', params.tag)
     if (params.q) qs.set('q', params.q)
     if (params.from_date) qs.set('from_date', params.from_date)
     if (params.to_date) qs.set('to_date', params.to_date)
@@ -101,17 +104,26 @@ export class PublicApi {
     })
   }
 
+  static getTags(limit = 100): Promise<{ items: TagSummaryItem[] }> {
+    return this.request(`/api/public/tags?limit=${limit}`)
+  }
+
+  static getTagItems(tag: string): Promise<TagHubResponse> {
+    return this.request(`/api/public/tags/${encodeURIComponent(tag)}`)
+  }
+
   static getCategories(scope?: 'news' | 'events' | 'charity'): Promise<{ items?: CategoryItem[]; news?: CategoryItem[]; events?: CategoryItem[]; charity?: CategoryItem[] }> {
     const suffix = scope ? `?scope=${encodeURIComponent(scope)}` : ''
     return this.request(`/api/public/categories${suffix}`)
   }
 
-  static getEvents(params?: string | { category?: string; event_type?: string; from_date?: string; to_date?: string }): Promise<{ items: EventItem[] }> {
+  static getEvents(params?: string | { category?: string; tag?: string; event_type?: string; from_date?: string; to_date?: string }): Promise<{ items: EventItem[] }> {
     const qs = new URLSearchParams()
     if (typeof params === 'string') {
       if (params) qs.set('category', params)
     } else if (params) {
       if (params.category) qs.set('category', params.category)
+      if (params.tag) qs.set('tag', params.tag)
       if (params.event_type) qs.set('event_type', params.event_type)
       if (params.from_date) qs.set('from_date', params.from_date)
       if (params.to_date) qs.set('to_date', params.to_date)
@@ -150,8 +162,11 @@ export class PublicApi {
     })
   }
 
-  static getCampaigns(category?: string): Promise<{ items: CampaignItem[] }> {
-    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+  static getCampaigns(category?: string, tag?: string): Promise<{ items: CampaignItem[] }> {
+    const qs = new URLSearchParams()
+    if (category) qs.set('category', category)
+    if (tag) qs.set('tag', tag)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/campaigns${suffix}`)
   }
 
@@ -182,12 +197,21 @@ export class PublicApi {
     return this.request('/api/public/khatm/pledge', { method: 'POST', body: JSON.stringify(body) })
   }
 
-  static getFaqs(category?: string): Promise<{ items: FaqItem[] }> {
-    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+  static getFaqs(category?: string, tag?: string): Promise<{ items: FaqItem[] }> {
+    const qs = new URLSearchParams()
+    if (category) qs.set('category', category)
+    if (tag) qs.set('tag', tag)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/faqs${suffix}`)
   }
 
-  static askFaq(body: { question: string; category?: string; guest_name?: string; guest_mobile?: string }): Promise<{ faq: FaqItem }> {
+  static askFaq(body: {
+    question: string
+    category?: string
+    guest_name?: string
+    guest_mobile?: string
+    show_asker_name?: boolean
+  }): Promise<{ faq: FaqItem }> {
     return this.request('/api/public/faqs/ask', { method: 'POST', body: JSON.stringify(body) })
   }
 
@@ -195,22 +219,28 @@ export class PublicApi {
     return this.request('/api/public/figures')
   }
 
-  static getYouth(category?: string): Promise<{
+  static getYouth(category?: string, tag?: string): Promise<{
     config: { enabled: boolean; title: string; subtitle: string; age_range: string }
     programs: YouthProgramItem[]
     events: EventItem[]
   }> {
-    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+    const qs = new URLSearchParams()
+    if (category) qs.set('category', category)
+    if (tag) qs.set('tag', tag)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/youth${suffix}`)
   }
 
-  static getBasij(category?: string): Promise<{
+  static getBasij(category?: string, tag?: string): Promise<{
     config: { enabled: boolean; title: string; subtitle: string }
     programs: BasijProgramItem[]
     events: EventItem[]
     campaigns: CampaignItem[]
   }> {
-    const suffix = category ? `?category=${encodeURIComponent(category)}` : ''
+    const qs = new URLSearchParams()
+    if (category) qs.set('category', category)
+    if (tag) qs.set('tag', tag)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/basij${suffix}`)
   }
 
@@ -267,10 +297,11 @@ export class PublicApi {
     return this.request('/api/public/donations/recent')
   }
 
-  static getMedia(mediaType?: string, category?: string): Promise<{ items: MediaItem[] }> {
+  static getMedia(mediaType?: string, category?: string, tag?: string): Promise<{ items: MediaItem[] }> {
     const qs = new URLSearchParams()
     if (mediaType) qs.set('media_type', mediaType)
     if (category) qs.set('category', category)
+    if (tag) qs.set('tag', tag)
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/media${suffix}`)
   }
@@ -386,10 +417,11 @@ export class PublicApi {
     return this.request(`/api/public/transparency${suffix}`)
   }
 
-  static getDevotional(collection?: string, q?: string): Promise<{ items: DevotionalTextItem[] }> {
+  static getDevotional(collection?: string, q?: string, tag?: string): Promise<{ items: DevotionalTextItem[] }> {
     const qs = new URLSearchParams()
     if (collection) qs.set('collection', collection)
     if (q) qs.set('q', q)
+    if (tag) qs.set('tag', tag)
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
     return this.request(`/api/public/devotional${suffix}`)
   }

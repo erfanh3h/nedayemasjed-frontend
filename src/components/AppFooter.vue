@@ -8,7 +8,7 @@ const contact = computed(() => appStore.settings?.contact)
 
 const quickServices = [
   { label: 'آرشیو رسانه و سخنرانی', to: '/media' },
-  { label: 'پرسش و پاسخ شرعی', to: '/qa' },
+  { label: 'پرسش و پاسخ', to: '/qa' },
   { label: 'استخاره با قرآن', to: '/quran?tab=estekhareh' },
   { label: 'ختم جمعی قرآن', to: '/quran?tab=khatm' },
   // Hidden for now:

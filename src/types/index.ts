@@ -211,6 +211,7 @@ export interface EventItem {
   price_toman: number
   action_label: string
   cover_image_url: string
+  tags?: string[]
   custom_fields: CustomFieldSchema[]
   poll_question?: string
   poll_options?: PollOptionSchema[]
@@ -241,6 +242,7 @@ export interface CampaignItem {
   allow_guest: boolean
   is_active: boolean
   is_featured: boolean
+  tags?: string[]
 }
 
 export interface MediaItem {
@@ -250,6 +252,7 @@ export interface MediaItem {
   media_type: 'image' | 'audio' | 'video' | 'document'
   category: string
   description: string
+  tags?: string[]
   size_bytes: number
   created_at: string
 }
@@ -280,7 +283,9 @@ export interface FaqItem {
   question: string
   answer: string
   category: string
-  asked_by: string
+  tags?: string[]
+  asked_by?: string | null
+  show_asker_name?: boolean
   created_at: string
 }
 
@@ -324,6 +329,7 @@ export interface YouthProgramItem {
   action_label: string
   action_url: string
   linked_event_slug?: string
+  tags?: string[]
 }
 
 export interface BasijProgramItem {
@@ -339,6 +345,7 @@ export interface BasijProgramItem {
   action_label: string
   action_url: string
   linked_event_slug?: string
+  tags?: string[]
 }
 
 export interface ProgramEnrollmentItem {
@@ -359,6 +366,7 @@ export interface HadithItem {
   text_ar: string
   text_fa: string
   source: string
+  tags?: string[]
 }
 
 export interface QuranSurahMeta {
@@ -436,6 +444,7 @@ export interface HomeBundle {
   faqs: FaqItem[]
   figures: MosqueFigureItem[]
   daily_hadith: HadithItem | null
+  popular_tags?: TagSummaryItem[]
   zikr_count: number
   zikr_goal?: number
   zikr_completed_cycles?: number
@@ -450,7 +459,38 @@ export interface DevotionalTextItem {
   text_ar: string
   text_fa: string
   source: string
+  tags?: string[]
   order: number
+}
+
+export interface TagSummaryItem {
+  tag: string
+  count: number
+  sections?: Record<string, number>
+}
+
+export interface TagHubResponse {
+  tag: string
+  total: number
+  counts: {
+    posts: number
+    events: number
+    campaigns: number
+    media: number
+    youth: number
+    basij: number
+    faqs: number
+    devotional: number
+  }
+  posts: PostItem[]
+  events: EventItem[]
+  campaigns: CampaignItem[]
+  media: MediaItem[]
+  youth: YouthProgramItem[]
+  basij: BasijProgramItem[]
+  faqs: FaqItem[]
+  devotional: DevotionalTextItem[]
+  related_tags: Array<{ tag: string; count: number }>
 }
 
 export interface TransparencySummary {

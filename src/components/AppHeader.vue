@@ -35,7 +35,8 @@ const DEFAULT_NAV_LINKS = [
   { id: 'donations', label: 'نذورات و حمایت', path: '/donations', open_new_tab: false, visible: true, order: 4 },
   { id: 'transparency', label: 'شفافیت مالی', path: '/transparency', open_new_tab: false, visible: true, order: 5 },
   { id: 'quran', label: 'قرآن و ادعیه', path: '/quran', open_new_tab: false, visible: true, order: 6 },
-  { id: 'contact', label: 'تماس و پیگیری', path: '/contact', open_new_tab: false, visible: true, order: 7 },
+  { id: 'qa', label: 'پرسش و پاسخ', path: '/qa', open_new_tab: false, visible: true, order: 7 },
+  { id: 'contact', label: 'تماس و پیگیری', path: '/contact', open_new_tab: false, visible: true, order: 8 },
 ]
 
 const HIDDEN_PATHS = new Set(['/basij', '/transparency', '/contact', '/track', '/auth', '/profile'])
@@ -44,9 +45,13 @@ const HIDDEN_PATHS = new Set(['/basij', '/transparency', '/contact', '/track', '
 const mainNavItems = computed(() => {
   const raw = appStore.settings?.navigation_links
   const links = raw && raw.length > 0 ? raw : DEFAULT_NAV_LINKS
-  return [...links]
+  const filtered = [...links]
     .filter((l) => l.visible && l.path !== '/basij' && l.path !== '/youth' && !HIDDEN_PATHS.has(l.path))
     .sort((a, b) => a.order - b.order)
+  if (!filtered.some((l) => l.path === '/qa')) {
+    filtered.push({ id: 'qa', label: 'پرسش و پاسخ', path: '/qa', open_new_tab: false, visible: true, order: 99 })
+  }
+  return filtered
 })
 
 // Admin-pinned special events & header highlights stacked at the top alongside Basij & Youth

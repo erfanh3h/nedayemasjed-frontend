@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { BarChart3, Calendar, Clock, Lock, MapPin, Users } from 'lucide-vue-next'
 import DynamicEventForm from '../components/DynamicEventForm.vue'
 import PollVoteBox from '../components/PollVoteBox.vue'
+import RelatedByTagBox from '../components/RelatedByTagBox.vue'
 import ShareBar from '../components/ShareBar.vue'
+import TagChipsRow from '../components/TagChipsRow.vue'
 import { PublicApi } from '../services/api'
 import type { EventItem } from '../types'
 import { eventCategoryLabel, formatNumberFa, formatToman, resolveMediaUrl } from '../utils/format'
@@ -27,6 +29,7 @@ function onPollVoted(updated: EventItem) {
   event.value = updated
 }
 
+watch(() => route.params.slug, fetchEvent)
 onMounted(fetchEvent)
 </script>
 
@@ -34,7 +37,8 @@ onMounted(fetchEvent)
   <div class="container section">
     <div v-if="loading" class="skeleton" style="height: 360px" />
 
-    <div v-else-if="event" class="evt-layout">
+    <template v-else-if="event">
+    <div class="evt-layout">
       <div class="card">
         <nav class="breadcrumb" aria-label="مسیر صفحه">
           <RouterLink to="/">خانه</RouterLink>
@@ -96,6 +100,10 @@ onMounted(fetchEvent)
 
         <div class="desc">{{ event.description }}</div>
 
+        <div v-if="event.tags?.length" style="margin-top: 18px">
+          <TagChipsRow :tags="event.tags" />
+        </div>
+
         <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-color)">
           <ShareBar :title="event.title" :summary="event.summary" />
         </div>
@@ -104,6 +112,9 @@ onMounted(fetchEvent)
       <PollVoteBox v-if="event.event_type === 'poll'" :event="event" @voted="onPollVoted" />
       <DynamicEventForm v-else :event="event" @registered="fetchEvent" />
     </div>
+
+    <RelatedByTagBox v-if="event.tags?.length" :tags="event.tags" :exclude-id="event.id" />
+    </template>
 
     <div v-else class="card empty-state">رویداد یافت نشد.</div>
   </div>

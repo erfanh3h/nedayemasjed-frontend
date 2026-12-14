@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router' // Hidden for now: RouterLink
 import {
-  Check,
   CheckCircle2,
-  Copy,
-  CreditCard,
   HeartHandshake,
   Infinity as InfinityIcon,
-  Lock,
+  Share2,
   ShieldCheck,
-  Upload,
-  UserCheck,
 } from 'lucide-vue-next'
+/* Hidden for now (checkout box):
+import { onBeforeUnmount } from 'vue'
+import { Check, Copy, CreditCard, Lock, Upload, UserCheck } from 'lucide-vue-next'
+*/
 import PaginationBar from '../components/PaginationBar.vue'
 import RelatedTagStrip from '../components/RelatedTagStrip.vue'
 import ShareBar from '../components/ShareBar.vue'
@@ -21,7 +20,8 @@ import { PublicApi } from '../services/api'
 import { appStore } from '../stores/appStore'
 import type { CampaignItem } from '../types'
 import { formatJalaliDate, formatToman, resolveMediaUrl } from '../utils/format'
-import { toEnglishDigits, toPersianDigits } from '../utils/jalali'
+import { toPersianDigits } from '../utils/jalali'
+// Hidden for now: import { toEnglishDigits } from '../utils/jalali'
 
 defineOptions({ name: 'DonationsView' })
 
@@ -29,14 +29,16 @@ const route = useRoute()
 const router = useRouter()
 const campaigns = ref<CampaignItem[]>([])
 const recentDonations = ref<Array<{ id: string; target_title: string; amount_toman: number; verified_at: string }>>([])
-const selectedCampaignId = ref('')
+const selectedStatus = ref<'active' | 'all' | 'finished'>('active')
 const selectedCategory = ref('')
 const selectedTag = ref(typeof route.query.tag === 'string' ? route.query.tag : '')
 const sectionTags = ref<string[]>([])
 const campaignPage = ref(1)
-const CAMPAIGNS_PER_PAGE = 4
+const CAMPAIGNS_PER_PAGE = 6
 const recentPage = ref(1)
 const RECENT_PER_PAGE = 5
+/* Hidden for now (checkout box):
+const selectedCampaignId = ref('')
 const amount = ref(100000)
 const guestName = ref('')
 const guestMobile = ref('')
@@ -51,6 +53,7 @@ const cardResult = ref<{
   auto_approved: boolean
   message: string
 } | null>(null)
+*/
 
 const dynamicCharityCategories = ref<string[]>([])
 
@@ -62,8 +65,21 @@ const categoryOptions = computed(() => {
   return Array.from(set)
 })
 
+const statusCounts = computed(() => {
+  let active = 0
+  let finished = 0
+  for (const c of campaigns.value) {
+    if (isCampaignFinished(c)) finished += 1
+    else active += 1
+  }
+  return { active, finished, all: campaigns.value.length }
+})
+
 const filteredCampaigns = computed(() => {
   return campaigns.value.filter((c) => {
+    const finished = isCampaignFinished(c)
+    if (selectedStatus.value === 'active' && finished) return false
+    if (selectedStatus.value === 'finished' && !finished) return false
     if (selectedCategory.value && c.category !== selectedCategory.value) return false
     if (selectedTag.value) {
       const target = selectedTag.value.toLowerCase()
@@ -72,6 +88,12 @@ const filteredCampaigns = computed(() => {
     return true
   })
 })
+
+function resetFilters() {
+  selectedStatus.value = 'all'
+  selectedCategory.value = ''
+  selectedTag.value = ''
+}
 
 const paginatedCampaigns = computed(() => {
   const start = (campaignPage.value - 1) * CAMPAIGNS_PER_PAGE
@@ -83,7 +105,7 @@ const paginatedRecentDonations = computed(() => {
   return recentDonations.value.slice(start, start + RECENT_PER_PAGE)
 })
 
-watch([selectedCategory, selectedTag], () => {
+watch([selectedStatus, selectedCategory, selectedTag], () => {
   campaignPage.value = 1
 })
 
@@ -105,6 +127,11 @@ watch(
   },
 )
 
+function isCampaignFinished(c: CampaignItem): boolean {
+  return c.is_active === false || isCampaignFilled(c)
+}
+
+/* Hidden for now (checkout box):
 const selectedCampaign = computed(
   () => filteredCampaigns.value.find((c) => c.id === selectedCampaignId.value) || filteredCampaigns.value[0] || null,
 )
@@ -115,25 +142,6 @@ const formattedCard = computed(() => {
   return digits.length === 16 ? digits.replace(/(\d{4})(?=\d)/g, '$1 - ') : cardNumber.value
 })
 const directGatewayReady = computed(() => Boolean(appStore.settings?.features?.enable_direct_gateway))
-
-function isCampaignUnlimited(c: CampaignItem): boolean {
-  return Boolean(c.is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0)
-}
-
-function campaignRemaining(c: CampaignItem): number | null {
-  if (isCampaignUnlimited(c)) return null
-  if (typeof c.remaining_amount_toman === 'number') return Math.max(0, c.remaining_amount_toman)
-  if (c.remaining_amount_toman === null) return null
-  const reserved = c.reserved_amount_toman || 0
-  return Math.max(0, c.goal_amount_toman - (c.collected_amount_toman || 0) - reserved)
-}
-
-function isCampaignFilled(c: CampaignItem): boolean {
-  if (isCampaignUnlimited(c)) return false
-  if (c.is_completed) return true
-  const rem = campaignRemaining(c)
-  return rem !== null && rem <= 0
-}
 
 const selectedRemaining = computed<number | null>(() =>
   selectedCampaign.value ? campaignRemaining(selectedCampaign.value) : null,
@@ -178,12 +186,33 @@ watch(filteredCampaigns, (list) => {
     selectedCampaignId.value = list[0].id
   }
 })
+*/
+
+function isCampaignUnlimited(c: CampaignItem): boolean {
+  return Boolean(c.is_unlimited || !c.goal_amount_toman || c.goal_amount_toman <= 0)
+}
+
+function campaignRemaining(c: CampaignItem): number | null {
+  if (isCampaignUnlimited(c)) return null
+  if (typeof c.remaining_amount_toman === 'number') return Math.max(0, c.remaining_amount_toman)
+  if (c.remaining_amount_toman === null) return null
+  const reserved = c.reserved_amount_toman || 0
+  return Math.max(0, c.goal_amount_toman - (c.collected_amount_toman || 0) - reserved)
+}
+
+function isCampaignFilled(c: CampaignItem): boolean {
+  if (isCampaignUnlimited(c)) return false
+  if (c.is_completed) return true
+  const rem = campaignRemaining(c)
+  return rem !== null && rem <= 0
+}
 
 function pct(collected: number, goal: number): number {
   if (!goal || goal <= 0) return 0
   return Math.min(100, Math.round((collected / goal) * 100))
 }
 
+/* Hidden for now (checkout box):
 function copyText(text: string, msg: string) {
   navigator.clipboard.writeText(text)
   appStore.toast(msg, 'info')
@@ -210,6 +239,28 @@ function selectPaymentMethod(method: 'card_transfer' | 'gateway') {
   if (method === 'gateway' && !directGatewayReady.value) return
   paymentMethod.value = method
 }
+*/
+
+const highlightedSlug = computed(() => String(route.query.campaign || ''))
+
+async function shareCampaign(camp: CampaignItem) {
+  const url = `${window.location.origin}/donations?campaign=${encodeURIComponent(camp.slug)}`
+  const text = `${camp.title}${camp.description ? `\n${camp.description.slice(0, 140)}` : ''}`
+  if (typeof navigator !== 'undefined' && navigator.share) {
+    try {
+      await navigator.share({ title: camp.title, text, url })
+      return
+    } catch {
+      // Cancelled or unsupported; fall back to clipboard
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url)
+    appStore.toast('لینک اشتراک‌گذاری پویش کپی شد.', 'success')
+  } catch {
+    appStore.toast('امکان کپی خودکار لینک وجود ندارد.', 'error')
+  }
+}
 
 async function loadData() {
   const [cRes, rRes, catRes, tagsRes] = await Promise.all([
@@ -224,24 +275,21 @@ async function loadData() {
     .map((t) => t.tag)
   campaigns.value = cRes.items
   recentDonations.value = rRes.items
-  const slugQuery = String(route.query.campaign || '')
-  const matched =
-    (slugQuery ? cRes.items.find((c) => c.slug === slugQuery) : undefined) ||
-    cRes.items.find((c) => c.id === selectedCampaignId.value) ||
-    cRes.items.find((c) => !isCampaignFilled(c)) ||
-    cRes.items[0]
-  if (matched) {
-    selectedCampaignId.value = matched.id
-    const rem = campaignRemaining(matched)
-    if (matched.preset_amounts?.length) {
-      const candidate = matched.preset_amounts[1] || matched.preset_amounts[0]
-      amount.value = rem !== null && rem > 0 ? Math.min(candidate, rem) : candidate
-    } else if (rem !== null && rem > 0 && amount.value > rem) {
-      amount.value = rem
+  if (highlightedSlug.value) {
+    const matched = cRes.items.find((c) => c.slug === highlightedSlug.value)
+    if (matched) {
+      if (isCampaignFinished(matched)) {
+        selectedStatus.value = 'all'
+      }
+      const idx = filteredCampaigns.value.findIndex((c) => c.id === matched.id)
+      if (idx !== -1) {
+        campaignPage.value = Math.floor(idx / CAMPAIGNS_PER_PAGE) + 1
+      }
     }
   }
 }
 
+/* Hidden for now (checkout box):
 async function handleDonate() {
   if (!selectedCampaign.value) return
   if (selectedIsFilled.value) {
@@ -341,6 +389,7 @@ async function handleDonate() {
     submitting.value = false
   }
 }
+*/
 
 onMounted(loadData)
 </script>
@@ -363,21 +412,43 @@ onMounted(loadData)
       <ShareBar title="نذورات و پویش‌های مردمی ندای مسجد" />
     </div>
 
-    <div class="card" style="margin-bottom: 20px">
-      <div class="filter-pills">
-        <button class="pill-btn" :class="{ active: selectedCategory === '' }" @click="selectedCategory = ''">
-          همه پویش‌ها
-        </button>
-        <button
-          v-for="cat in categoryOptions"
-          :key="cat"
-          class="pill-btn"
-          :class="{ active: selectedCategory === cat }"
-          @click="selectedCategory = cat"
-        >
-          {{ cat }}
-        </button>
+    <div class="card filter-card" style="margin-bottom: 22px">
+      <div class="filter-group">
+        <span class="filter-label">وضعیت پویش:</span>
+        <div class="filter-pills">
+          <button type="button" class="pill-btn" :class="{ active: selectedStatus === 'active' }" @click="selectedStatus = 'active'">
+            پویش‌های فعال ({{ toPersianDigits(statusCounts.active) }})
+          </button>
+          <button type="button" class="pill-btn" :class="{ active: selectedStatus === 'all' }" @click="selectedStatus = 'all'">
+            همه پویش‌ها ({{ toPersianDigits(statusCounts.all) }})
+          </button>
+          <button type="button" class="pill-btn" :class="{ active: selectedStatus === 'finished' }" @click="selectedStatus = 'finished'">
+            تکمیل‌شده / پایان‌یافته ({{ toPersianDigits(statusCounts.finished) }})
+          </button>
+        </div>
       </div>
+
+      <div style="height: 1px; background: var(--border-color); margin-block: 12px" />
+
+      <div class="filter-group">
+        <span class="filter-label">نوع پویش:</span>
+        <div class="filter-pills">
+          <button type="button" class="pill-btn" :class="{ active: selectedCategory === '' }" @click="selectedCategory = ''">
+            همه موضوعات
+          </button>
+          <button
+            v-for="cat in categoryOptions"
+            :key="cat"
+            type="button"
+            class="pill-btn"
+            :class="{ active: selectedCategory === cat }"
+            @click="selectedCategory = cat"
+          >
+            {{ cat }}
+          </button>
+        </div>
+      </div>
+
       <template v-if="sectionTags.length || selectedTag">
         <div style="height: 1px; background: var(--border-color); margin-block: 12px" />
         <RelatedTagStrip v-model="selectedTag" :tags="sectionTags" />
@@ -386,51 +457,67 @@ onMounted(loadData)
 
     <div class="donations-layout">
       <div class="campaigns-col">
-        <div
-          v-for="camp in paginatedCampaigns"
-          :key="camp.id"
-          class="card card-interactive camp-box"
-          :class="{ active: selectedCampaign?.id === camp.id }"
-          @click="selectedCampaignId = camp.id; cardResult = null"
-        >
-          <img v-if="camp.cover_image_url" :src="resolveMediaUrl(camp.cover_image_url)" :alt="camp.title" class="thumb" loading="lazy" decoding="async" />
-          <div class="camp-head">
-            <div class="meta-inline">
-              <span class="meta-cat">{{ camp.category }}</span>
-              <span class="meta-sep" aria-hidden="true">·</span>
-              <span class="meta-success">{{ camp.allow_guest ? 'عمومی' : 'ویژه اعضا' }}</span>
-              <span class="meta-sep" aria-hidden="true">·</span>
-              <span v-if="isCampaignUnlimited(camp)" class="unlimited-meta-tag">
-                <InfinityIcon :size="13" />
-                بدون سقف
-              </span>
-              <span v-else class="meta-accent tabular">{{ toPersianDigits(isCampaignFilled(camp) ? 100 : pct(camp.collected_amount_toman, camp.goal_amount_toman)) }}٪</span>
+        <div v-if="filteredCampaigns.length === 0" class="card empty-filter-state">
+          <HeartHandshake :size="30" color="var(--primary)" />
+          <strong>پویشی با این فیلتر یافت نشد</strong>
+          <p class="muted small">می‌توانید فیلتر وضعیت یا نوع پویش را تغییر دهید.</p>
+          <button type="button" class="btn btn-outline btn-sm" @click="resetFilters">نمایش همه پویش‌ها</button>
+        </div>
+
+        <div v-else class="campaigns-grid">
+          <div
+            v-for="camp in paginatedCampaigns"
+            :key="camp.id"
+            class="card camp-box"
+            :class="{ 'camp-highlight': highlightedSlug === camp.slug }"
+          >
+            <img v-if="camp.cover_image_url" :src="resolveMediaUrl(camp.cover_image_url)" :alt="camp.title" class="thumb" loading="lazy" decoding="async" />
+            <div class="camp-head">
+              <div class="meta-inline">
+                <span class="meta-cat">{{ camp.category }}</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span v-if="isCampaignUnlimited(camp)" class="unlimited-meta-tag">
+                  <InfinityIcon :size="13" />
+                  بدون سقف
+                </span>
+                <span v-else class="meta-accent tabular">{{ toPersianDigits(isCampaignFilled(camp) ? 100 : pct(camp.collected_amount_toman, camp.goal_amount_toman)) }}٪</span>
+              </div>
+              <div class="camp-head-actions">
+                <span v-if="isCampaignFinished(camp)" class="filled-tag"><CheckCircle2 :size="13" /> تکمیل شد</span>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm share-camp-btn"
+                  :aria-label="`اشتراک‌گذاری پویش ${camp.title}`"
+                  @click="shareCampaign(camp)"
+                >
+                  <Share2 :size="13" />
+                  <span>اشتراک‌گذاری</span>
+                </button>
+              </div>
             </div>
-            <span v-if="isCampaignFilled(camp)" class="filled-tag"><CheckCircle2 :size="13" /> تکمیل شد</span>
-            <span v-else-if="selectedCampaign?.id === camp.id" class="selected-tag"><Check :size="13" /> انتخاب‌شده</span>
+            <h3 style="margin: 0">{{ camp.title }}</h3>
+            <p class="muted" style="margin: 0">{{ camp.description }}</p>
+            <TagChipsRow :tags="camp.tags" :active-tag="selectedTag" compact :max="4" />
+            <template v-if="isCampaignUnlimited(camp)">
+              <div class="unlimited-box tabular">
+                <span>مشارکت ثبت‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
+                <span class="muted small">نذر و هدیه آزاد — بدون محدودیت سقف</span>
+              </div>
+            </template>
+            <template v-else>
+              <div class="progress-track">
+                <div class="progress-fill" :style="{ width: `${pct(camp.collected_amount_toman, camp.goal_amount_toman)}%` }" />
+              </div>
+              <div class="progress-nums">
+                <span>جمع‌آوری‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
+                <span v-if="camp.goal_amount_toman > 0">هدف: {{ formatToman(camp.goal_amount_toman) }}</span>
+              </div>
+              <div v-if="campaignRemaining(camp) !== null" class="remaining-line tabular">
+                <span v-if="isCampaignFilled(camp)" class="remaining-done">سقف این پویش به‌طور کامل تکمیل شده است</span>
+                <span v-else>باقیمانده تا تکمیل سقف: <strong>{{ formatToman(campaignRemaining(camp) || 0) }}</strong></span>
+              </div>
+            </template>
           </div>
-          <h3>{{ camp.title }}</h3>
-          <p class="muted">{{ camp.description }}</p>
-          <TagChipsRow :tags="camp.tags" :active-tag="selectedTag" compact :max="4" />
-          <template v-if="isCampaignUnlimited(camp)">
-            <div class="unlimited-box tabular">
-              <span>مشارکت ثبت‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
-              <span class="muted small">نذر و هدیه آزاد — بدون محدودیت سقف</span>
-            </div>
-          </template>
-          <template v-else>
-            <div class="progress-track">
-              <div class="progress-fill" :style="{ width: `${pct(camp.collected_amount_toman, camp.goal_amount_toman)}%` }" />
-            </div>
-            <div class="progress-nums">
-              <span>جمع‌آوری‌شده: <strong>{{ formatToman(camp.collected_amount_toman) }}</strong></span>
-              <span v-if="camp.goal_amount_toman > 0">هدف: {{ formatToman(camp.goal_amount_toman) }}</span>
-            </div>
-            <div v-if="campaignRemaining(camp) !== null" class="remaining-line tabular">
-              <span v-if="isCampaignFilled(camp)" class="remaining-done">سقف این پویش به‌طور کامل تکمیل شده است</span>
-              <span v-else>باقیمانده تا تکمیل سقف: <strong>{{ formatToman(campaignRemaining(camp) || 0) }}</strong></span>
-            </div>
-          </template>
         </div>
 
         <PaginationBar
@@ -439,7 +526,8 @@ onMounted(loadData)
           :page-size="CAMPAIGNS_PER_PAGE"
         />
 
-        <div class="card" style="margin-top: 8px">
+        <!-- Hidden for now: recent approved donations -->
+        <div v-if="false" class="card" style="margin-top: 8px">
           <div class="recent-head">
             <h3 style="margin: 0">تازه‌ترین مشارکت‌های تاییدشده</h3>
             <span class="privacy-chip">
@@ -470,6 +558,7 @@ onMounted(loadData)
         </div>
       </div>
 
+      <!-- Hidden for now: left box that users can send receipt / donate
       <div class="card checkout-box">
         <h3 style="margin-top: 0">پرداخت نذر و حمایت</h3>
 
@@ -509,14 +598,13 @@ onMounted(loadData)
           <p class="muted">
             مشارکت در پویش «{{ selectedCampaign.title }}» تنها برای کاربران ثبت‌نام‌شده مجاز است. برای پرداخت ابتدا با شماره موبایل خود وارد شوید.
           </p>
-          <!-- Hidden for now: auth link
+          [Hidden for now: auth link]
           <RouterLink
             :to="`/auth?redirect=${encodeURIComponent(`/donations?campaign=${selectedCampaign.slug}`)}`"
             class="btn btn-primary"
           >
             ورود / عضویت سریع با موبایل
           </RouterLink>
-          -->
         </div>
 
         <form v-else-if="selectedCampaign" class="pay-form" @submit.prevent="handleDonate">
@@ -614,7 +702,7 @@ onMounted(loadData)
             <input id="donation-note" v-model="note" class="input" placeholder="مثلاً به نیت سلامتی و تعجیل در فرج" />
           </div>
 
-          <!-- 2 Payment Modes -->
+          [2 Payment Modes]
           <div class="method-tabs">
             <button
               type="button"
@@ -676,23 +764,34 @@ onMounted(loadData)
           </button>
         </form>
       </div>
+      -->
     </div>
   </div>
 </template>
 
 <style scoped>
-.donations-layout { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start; }
-@media (max-width: 920px) {
-  .donations-layout { grid-template-columns: 1fr; }
-  .checkout-box { position: static; }
+.filter-card { display: flex; flex-direction: column; }
+.filter-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.filter-label { font-size: 0.84rem; font-weight: 700; color: var(--text-muted); min-width: 82px; }
+.empty-filter-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 36px 20px; text-align: center;
+}
+.donations-layout { display: flex; flex-direction: column; gap: 24px; }
+.campaigns-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+@media (max-width: 820px) {
+  .campaigns-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
   .preset-grid, .method-tabs { grid-template-columns: 1fr; }
 }
-.campaigns-col { display: flex; flex-direction: column; gap: 16px; }
-.camp-box { cursor: pointer; display: flex; flex-direction: column; gap: 10px; }
+.campaigns-col { display: flex; flex-direction: column; gap: 18px; }
+.camp-box { display: flex; flex-direction: column; gap: 10px; height: 100%; }
+.camp-box.camp-highlight { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
 .camp-box.active { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
-.camp-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.camp-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.camp-head-actions { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; }
+.share-camp-btn { padding: 4px 9px; font-size: 0.76rem; }
 .selected-tag {
   margin-right: auto; display: inline-flex; align-items: center; gap: 4px;
   font-size: 0.78rem; font-weight: 700; color: var(--primary);

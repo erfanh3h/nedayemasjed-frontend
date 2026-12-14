@@ -15,6 +15,7 @@ import {
   Send,
   X,
 } from 'lucide-vue-next'
+import RelatedByTagBox from '../components/RelatedByTagBox.vue'
 import ShareBar from '../components/ShareBar.vue'
 import { PublicApi } from '../services/api'
 import { audioStore } from '../stores/audioStore'
@@ -160,7 +161,8 @@ onMounted(loadPost)
   <div class="container section">
     <div v-if="loading" class="skeleton" style="height: 360px; max-width: 780px; margin-inline: auto" />
 
-    <article v-else-if="post" class="card channel-post-card">
+    <template v-else-if="post">
+    <article class="card channel-post-card">
       <nav class="breadcrumb" aria-label="مسیر صفحه">
         <RouterLink to="/">خانه</RouterLink>
         <span>/</span>
@@ -312,7 +314,15 @@ onMounted(loadPost)
       <div class="content-body">{{ post.content }}</div>
 
       <div v-if="post.tags?.length" class="tags-row">
-        <span v-for="t in post.tags" :key="t" class="tag-pill">#{{ t }}</span>
+        <RouterLink
+          v-for="t in post.tags"
+          :key="t"
+          :to="`/tags/${encodeURIComponent(t)}`"
+          class="tag-pill"
+          :title="`مشاهده همه مطالب دارای هشتگ #${t}`"
+        >
+          #{{ t }}
+        </RouterLink>
       </div>
 
       <div class="article-actions">
@@ -325,6 +335,9 @@ onMounted(loadPost)
         </RouterLink>
       </div>
     </article>
+
+    <RelatedByTagBox v-if="post.tags?.length" :tags="post.tags" :exclude-id="post.id" />
+    </template>
 
     <div v-else class="card empty-state">مطلب مورد نظر یافت نشد.</div>
 
@@ -671,12 +684,25 @@ onMounted(loadPost)
 }
 
 .tag-pill {
-  padding: 4px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
   background: var(--primary-soft);
   color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
   font-size: 0.8rem;
   font-weight: 700;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.tag-pill:hover {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+[data-theme='dark'] .tag-pill:hover {
+  color: #042f2e;
 }
 
 .article-actions {

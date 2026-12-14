@@ -10,7 +10,7 @@ import {
   Infinity as InfinityIcon,
   Lock,
   Newspaper,
-  Phone,
+  // Hidden for now: Phone,
   Users,
 } from 'lucide-vue-next'
 import { PublicApi } from '../services/api'
@@ -594,19 +594,13 @@ onActivated(() => {
         </div>
       </section>
 
-      <!-- 7. MOSQUE FIGURES -->
+      <!-- 7. MOSQUE FIGURES (Hidden/Removed from main page)
       <section v-else-if="sec.type === 'mosque_figures' && bundle.figures?.length" class="container section">
         <div class="section-header">
           <div>
             <h2 class="section-title">{{ sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
-          <!-- Hidden for now:
-          <RouterLink to="/contact" class="btn btn-outline btn-sm">
-            <span>ارسال پیام و تماس</span>
-            <ArrowLeft :size="14" />
-          </RouterLink>
-          -->
         </div>
 
         <div class="grid grid-3">
@@ -629,12 +623,13 @@ onActivated(() => {
           </div>
         </div>
       </section>
+      -->
 
       <!-- 9. Q&A HIGHLIGHTS -->
       <section v-else-if="sec.type === 'qa_highlights' && bundle.faqs?.length" class="container section">
         <div class="section-header">
           <div>
-            <h2 class="section-title">{{ sec.title }}</h2>
+            <h2 class="section-title">{{ sec.title === 'پرسش و پاسخ شرعی و فرهنگی' ? 'پرسش و پاسخ' : sec.title }}</h2>
             <p class="section-subtitle">{{ sec.subtitle }}</p>
           </div>
           <RouterLink to="/qa" class="btn btn-outline btn-sm">
