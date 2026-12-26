@@ -55,7 +55,7 @@ async function handleVerifyOtp() {
 <template>
   <div class="container section">
     <div class="card auth-card">
-      <img src="/logo.jpg" alt="ندای مسجد" class="auth-logo" />
+      <img src="/logo.webp" alt="ندای مسجد" class="auth-logo" />
       <h2 style="margin: 8px 0 4px; text-align: center">ورود و عضویت با شماره موبایل</h2>
       <p class="muted" style="text-align: center; margin: 0 0 20px; font-size: 0.86rem">
         کافی است شماره همراه خود را وارد کنید و کد یک‌بارمصرف تایید را بنویسید
@@ -90,7 +90,7 @@ async function handleVerifyOtp() {
 
 <style scoped>
 .auth-card { max-width: 440px; margin-inline: auto; padding: 30px; }
-.auth-logo { width: 58px; height: 58px; border-radius: 15px; display: block; margin: 0 auto; }
+.auth-logo { width: 72px; height: 72px; object-fit: contain; display: block; margin: 0 auto 4px; filter: drop-shadow(0 3px 8px rgba(11, 102, 94, 0.2)); }
 .form-stack { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 .sandbox-hint { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 0.88rem; }

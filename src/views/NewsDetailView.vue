@@ -174,7 +174,7 @@ onMounted(loadPost)
       <!-- Channel Post Header -->
       <div class="channel-head">
         <div class="channel-avatar">
-          <img src="/logo.jpg" alt="کانال ندای مسجد" loading="lazy" decoding="async" />
+          <img src="/logo.webp" alt="کانال ندای مسجد" loading="lazy" decoding="async" />
         </div>
         <div class="channel-meta-col">
           <div class="channel-name-row">
@@ -411,18 +411,21 @@ onMounted(loadPost)
 }
 
 .channel-avatar {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   border-radius: 12px;
-  overflow: hidden;
+  padding: 3px;
+  background: var(--primary-soft);
   border: 1px solid var(--border-color);
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
 }
 
 .channel-avatar img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .channel-meta-col {

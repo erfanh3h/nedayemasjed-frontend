@@ -243,7 +243,7 @@ onActivated(() => {
               />
               <div v-else class="hero-emblem-stage">
                 <div class="arch-frame">
-                  <img src="/logo.jpg" :alt="bundle.settings.site_name" class="emblem-img" />
+                  <img src="/logo.webp" :alt="bundle.settings.site_name" class="emblem-img" />
                 </div>
                 <div class="emblem-caption">{{ bundle.settings.site_subtitle }}</div>
               </div>
@@ -802,19 +802,18 @@ onActivated(() => {
 }
 
 .arch-frame {
-  padding: 6px;
-  border-radius: 22px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-md);
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .emblem-img {
-  width: 140px;
-  height: 140px;
-  border-radius: 16px;
-  object-fit: cover;
+  width: 168px;
+  height: 168px;
+  object-fit: contain;
   display: block;
+  filter: drop-shadow(0 8px 18px rgba(11, 102, 94, 0.24));
 }
 
 .emblem-caption {
@@ -1288,8 +1287,8 @@ onActivated(() => {
     gap: 20px;
   }
   .emblem-img {
-    width: 112px;
-    height: 112px;
+    width: 136px;
+    height: 136px;
   }
   .province-picker,
   .province-select {

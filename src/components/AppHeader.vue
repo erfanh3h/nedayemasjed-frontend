@@ -162,7 +162,7 @@ function isSafeUrl(url: string): boolean {
       <div class="container header-inner">
         <!-- Zone 1: Brand Wordmark -->
         <RouterLink to="/" class="brand-link" :title="siteName">
-          <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
+          <img :src="logoUrl || '/logo.webp'" :alt="siteName" class="brand-logo" />
           <span class="brand-copy">
             <span class="brand-title">{{ siteName }}</span>
             <span class="brand-sub">پایگاه فرهنگی و خدماتی</span>
@@ -242,7 +242,7 @@ function isSafeUrl(url: string): boolean {
     <aside v-if="mobileOpen" ref="drawerRef" class="mobile-drawer" role="dialog" aria-modal="true" aria-label="منوی ناوبری" tabindex="-1">
       <div class="drawer-head">
         <RouterLink to="/" class="brand-link" @click="mobileOpen = false">
-          <img :src="logoUrl || '/logo.jpg'" :alt="siteName" class="brand-logo" />
+          <img :src="logoUrl || '/logo.webp'" :alt="siteName" class="brand-logo" />
           <span class="brand-title">{{ siteName }}</span>
         </RouterLink>
         <button type="button" class="icon-btn" aria-label="بستن منو" @click="mobileOpen = false">
@@ -483,12 +483,11 @@ function isSafeUrl(url: string): boolean {
 }
 
 .brand-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  object-fit: cover;
-  border: 1.5px solid color-mix(in srgb, var(--primary) 26%, var(--border-color));
-  box-shadow: 0 2px 6px rgba(13, 110, 99, 0.12);
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 3px rgba(11, 102, 94, 0.2));
 }
 
 .brand-copy {
